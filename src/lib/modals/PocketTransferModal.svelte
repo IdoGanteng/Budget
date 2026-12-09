@@ -5,6 +5,7 @@
     let fromPocket = 'cash';
     let toPocket = 'tabungan';
     let amountStr = '';
+    let adminFeeStr = '';
     let customDesc = '';
 
     $: isGram = (fromPocket === 'tring' || toPocket === 'tring');
@@ -19,6 +20,11 @@
             const raw = e.target.value.replace(/[^0-9]/g, '');
             amountStr = raw ? new Intl.NumberFormat('id-ID').format(raw) : '';
         }
+    }
+
+    function handleFeeInput(e) {
+        const raw = e.target.value.replace(/[^0-9]/g, '');
+        adminFeeStr = raw ? new Intl.NumberFormat('id-ID').format(raw) : '';
     }
 
     function addQuick(delta) {
@@ -40,8 +46,10 @@
             return;
         }
 
-        await transferPockets(fromPocket, toPocket, amt, customDesc.trim());
+        const fee = adminFeeStr ? parseInt(adminFeeStr.replace(/\./g, ''), 10) : 0;
+        await transferPockets(fromPocket, toPocket, amt, customDesc.trim(), fee);
         amountStr = '';
+        adminFeeStr = '';
         customDesc = '';
         closeTransferModal();
     }
@@ -146,6 +154,22 @@
                         <button type="button" class="quick-amt-btn" on:click={() => addQuick(1000000)}>+1jt</button>
                     </div>
                 {/if}
+
+                <!-- BIAYA ADMIN / TRANSFER (OPSIONAL) -->
+                <div>
+                    <label for="transfer-fee-input" style="font-size: 11.5px; font-weight: 700; color: var(--text-gray); display: block; margin-bottom: 6px;">
+                        Biaya Admin / Transfer (Rp) — Opsional
+                    </label>
+                    <input
+                        id="transfer-fee-input"
+                        type="text"
+                        value={adminFeeStr}
+                        on:input={handleFeeInput}
+                        placeholder="0 (misal: 2.500)"
+                        autocomplete="off"
+                        style="border-radius: 12px;"
+                    >
+                </div>
 
                 <!-- CATATAN / KETERANGAN -->
                 <div>

@@ -1,18 +1,18 @@
 <script>
-    import { onMount } from 'svelte';
     import { activeTab } from './lib/stores/uiStore.js';
     import { isLoggedIn } from './lib/stores/authStore.js';
     import { fetchLiveGoldPrice, syncTransactionsFromSheet } from './lib/stores/financeStore.js';
 
     // Components
     import LoginScreen from './lib/components/LoginScreen.svelte';
+    import Sidebar from './lib/components/Sidebar.svelte';
     import Navbar from './lib/components/Navbar.svelte';
     import HeroBalanceCard from './lib/components/HeroBalanceCard.svelte';
     import BillReminderWidget from './lib/components/BillReminderWidget.svelte';
     import PocketsGrid from './lib/components/PocketsGrid.svelte';
     import TransactionHistory from './lib/components/TransactionHistory.svelte';
-    import AnalyticsView from './lib/components/AnalyticsView.svelte';
-    import MonthlyReportView from './lib/components/MonthlyReportView.svelte';
+    import BudgetView from './lib/components/BudgetView.svelte';
+    import LaporanHubView from './lib/components/LaporanHubView.svelte';
     import UsersSettingsView from './lib/components/UsersSettingsView.svelte';
     import MobileBottomBar from './lib/components/MobileBottomBar.svelte';
 
@@ -21,6 +21,9 @@
     import TransactionModal from './lib/modals/TransactionModal.svelte';
     import PocketTransferModal from './lib/modals/PocketTransferModal.svelte';
     import AddPocketModal from './lib/modals/AddPocketModal.svelte';
+    import ReconcilePocketModal from './lib/modals/ReconcilePocketModal.svelte';
+    import ScanReceiptModal from './lib/modals/ScanReceiptModal.svelte';
+    import CsvImportModal from './lib/modals/CsvImportModal.svelte';
     import GoalsModal from './lib/modals/GoalsModal.svelte';
     import RecurringModal from './lib/modals/RecurringModal.svelte';
     import EditTransactionModal from './lib/modals/EditTransactionModal.svelte';
@@ -54,6 +57,9 @@
     <TransactionModal />
     <PocketTransferModal />
     <AddPocketModal />
+    <ReconcilePocketModal />
+    <ScanReceiptModal />
+    <CsvImportModal />
     <GoalsModal />
     <RecurringModal />
     <EditTransactionModal />
@@ -61,30 +67,29 @@
     <ManageUsersModal />
     <OfflineQueueDrawer />
 
-    <div id="app-container" data-active-tab={$activeTab} style="display: block;">
-        <Navbar />
+    <div id="app-container" class="ark-shell" data-active-tab={$activeTab}>
+        <Sidebar />
 
-        <main class="app-main-content pb-28 sm:pb-8">
-            {#if $activeTab === 'home'}
-                <div class="dashboard-tab-view active">
+        <div class="ark-content-wrap">
+            <Navbar />
+
+            <main class="ark-main-inner">
+                {#if $activeTab === 'home'}
                     <HeroBalanceCard />
                     <BillReminderWidget />
-                    <PocketsGrid />
-                    <TransactionHistory />
-                </div>
-            {:else if $activeTab === 'pockets'}
-                <div class="pockets-tab-view active">
+                    <TransactionHistory compactFeed={true} />
+                {:else if $activeTab === 'pockets'}
+                    <PocketsGrid compactMode={false} />
                     <BillReminderWidget />
-                    <PocketsGrid />
-                </div>
-            {:else if $activeTab === 'analytics'}
-                <AnalyticsView />
-            {:else if $activeTab === 'report'}
-                <MonthlyReportView />
-            {:else if $activeTab === 'users'}
-                <UsersSettingsView />
-            {/if}
-        </main>
+                {:else if $activeTab === 'budget'}
+                    <BudgetView />
+                {:else if $activeTab === 'report' || $activeTab === 'analytics'}
+                    <LaporanHubView />
+                {:else if $activeTab === 'users'}
+                    <UsersSettingsView />
+                {/if}
+            </main>
+        </div>
 
         <MobileBottomBar />
     </div>

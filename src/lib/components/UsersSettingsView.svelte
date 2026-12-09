@@ -23,7 +23,9 @@
         filteredData,
         formatRp,
         syncStatus,
-        offlineQueue
+        offlineQueue,
+        paydayDate,
+        savePaydayDate
     } from '../stores/financeStore.js';
     import {
         isGoalsModalOpen,
@@ -33,10 +35,17 @@
         showToast,
         theme,
         toggleTheme,
-        openOfflineDrawer
+        palette,
+        setPalette,
+        privacyMode,
+        togglePrivacy,
+        openOfflineDrawer,
+        openCsvImportModal
     } from '../stores/uiStore.js';
 
     let showTokenPassword = false;
+    let draftPayday = $paydayDate || 25;
+    $: draftPayday = $paydayDate || 25;
 
     $: u = $activeUser;
     $: list = $usersList;
@@ -537,6 +546,15 @@
                 <div class="backup-secondary-actions">
                     <button
                         type="button"
+                        on:click={openCsvImportModal}
+                        class="action-btn action-btn-secondary"
+                    >
+                        <span>📤</span>
+                        <span>Impor Mutasi Bank / E-Wallet (.csv)</span>
+                    </button>
+
+                    <button
+                        type="button"
                         on:click={() => fileInput.click()}
                         class="action-btn action-btn-dashed"
                     >
@@ -564,8 +582,33 @@
             <div class="settings-card-list">
                 <div class="preference-row">
                     <div class="pref-left">
+                        <span class="pref-icon">🎨</span>
+                        <span class="pref-name">Palet Signature</span>
+                    </div>
+                    <div style="display: flex; gap: 6px;">
+                        <button
+                            type="button"
+                            class="palette-chip"
+                            style="border-color: {$palette === 'bamboo' ? 'var(--primary)' : 'var(--border-color)'}; background: {$palette === 'bamboo' ? 'var(--primary-light)' : 'var(--list-bg)'};"
+                            on:click={() => setPalette('bamboo')}
+                        >
+                            <span class="palette-dot bamboo"></span> Bamboo
+                        </button>
+                        <button
+                            type="button"
+                            class="palette-chip"
+                            style="border-color: {$palette === 'burgundy' ? 'var(--primary)' : 'var(--border-color)'}; background: {$palette === 'burgundy' ? 'var(--primary-light)' : 'var(--list-bg)'};"
+                            on:click={() => setPalette('burgundy')}
+                        >
+                            <span class="palette-dot burgundy"></span> Burgundy
+                        </button>
+                    </div>
+                </div>
+
+                <div class="preference-row">
+                    <div class="pref-left">
                         <span class="pref-icon">🌗</span>
-                        <span class="pref-name">Tema Tampilan</span>
+                        <span class="pref-name">Mode Tampilan</span>
                     </div>
                     <button
                         type="button"
@@ -576,6 +619,44 @@
                         <span>{$theme === 'dark' ? '🌙 Gelap' : '☀️ Terang'}</span>
                         <span class="theme-switch-label">(Ganti)</span>
                     </button>
+                </div>
+
+                <div class="preference-row">
+                    <div class="pref-left">
+                        <span class="pref-icon">{$privacyMode ? '🙈' : '👁️'}</span>
+                        <span class="pref-name">Privasi Saldo (Rp ••••••)</span>
+                    </div>
+                    <button
+                        type="button"
+                        on:click={togglePrivacy}
+                        class="theme-toggle-pill"
+                    >
+                        <span>{$privacyMode ? 'Aktif (Tersembunyi)' : 'Nonaktif (Terlihat)'}</span>
+                    </button>
+                </div>
+
+                <div class="preference-row">
+                    <div class="pref-left">
+                        <span class="pref-icon">📅</span>
+                        <span class="pref-name">Tanggal Gajian Bulanan</span>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <input
+                            type="number"
+                            min="1"
+                            max="31"
+                            bind:value={draftPayday}
+                            aria-label="Tanggal Gajian"
+                            style="width: 68px; padding: 6px 10px; border-radius: 10px; text-align: center; font-weight: 800;"
+                        />
+                        <button
+                            type="button"
+                            class="theme-toggle-pill"
+                            on:click={() => savePaydayDate(draftPayday)}
+                        >
+                            Simpan
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>

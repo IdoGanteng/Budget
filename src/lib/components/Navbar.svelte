@@ -1,7 +1,28 @@
 <script>
-    import { activeTab, openAddTxModal, showConfirmModal, theme, toggleTheme, privacyMode, togglePrivacy, openOfflineDrawer } from '../stores/uiStore.js';
+    import {
+        activeTab,
+        openAddTxModal,
+        openScanReceiptModal,
+        showConfirmModal,
+        theme,
+        toggleTheme,
+        palette,
+        togglePalette,
+        privacyMode,
+        togglePrivacy,
+        openOfflineDrawer
+    } from '../stores/uiStore.js';
     import { activeUser, handleLogout } from '../stores/authStore.js';
     import { syncStatus } from '../stores/financeStore.js';
+
+    const tabTitles = {
+        home: 'Sekilas Hari Ini',
+        pockets: 'Dompet & Kantong',
+        budget: 'Budget Pintar',
+        report: 'Laporan & Analisa',
+        analytics: 'Laporan & Analisa',
+        users: 'Pengaturan & Profil'
+    };
 
     function handleSyncClick() {
         openOfflineDrawer();
@@ -21,79 +42,29 @@
     }
 </script>
 
-<div class="app-navbar-container">
+<header class="app-navbar-container">
     <div class="modern-navbar">
         <div class="brand-section">
-            <div class="brand-logo-mini">ARK</div>
-            <div class="brand-title">Personal <span>OS</span></div>
-        </div>
-
-        <!-- DESKTOP NAV TABS -->
-        <div class="desktop-nav-tabs">
-            <button
-                type="button"
-                class="desktop-tab-btn"
-                class:active={$activeTab === 'home'}
-                on:click={() => activeTab.set('home')}
-            >
-                <span>🏠</span> Beranda
-            </button>
-            <button
-                type="button"
-                class="desktop-tab-btn"
-                class:active={$activeTab === 'analytics'}
-                on:click={() => activeTab.set('analytics')}
-            >
-                <span>📊</span> Analisa
-            </button>
-            <button
-                type="button"
-                class="desktop-tab-btn"
-                class:active={$activeTab === 'report'}
-                on:click={() => activeTab.set('report')}
-                title="Buka & Cetak Laporan Keuangan Bulanan (A4)"
-            >
-                <span>📑</span> Laporan
-            </button>
-            <button
-                type="button"
-                class="desktop-tab-btn"
-                class:active={$activeTab === 'pockets'}
-                on:click={() => activeTab.set('pockets')}
-            >
-                <span>👛</span> Kantong
-            </button>
-            <button
-                type="button"
-                class="desktop-tab-btn"
-                class:active={$activeTab === 'users'}
-                on:click={() => activeTab.set('users')}
-                title="Kelola Pengguna & Database"
-            >
-                <span>👥</span> Pengguna
-            </button>
-            <button
-                type="button"
-                class="desktop-catat-btn"
-                on:click={() => openAddTxModal({ type: 'expense', title: 'Catat Pengeluaran' })}
-                title="Catat Transaksi Cepat"
-            >
-                <span>＋</span> Catat
-            </button>
+            <div class="brand-logo-mini md:hidden">ARK</div>
+            <div class="header-page-title">
+                <span class="brand-title md:hidden">ARK <span>OS</span></span>
+                <span class="hidden md:inline font-extrabold text-[15px]" style="color: var(--text-dark);">
+                    {tabTitles[$activeTab] || 'Sekilas Hari Ini'}
+                </span>
+            </div>
         </div>
 
         <div class="nav-actions">
-            <!-- QUICK REPORT SHORTCUT -->
+            <!-- SCAN STRUK QUICK BUTTON -->
             <button
                 type="button"
-                class="nav-report-btn"
-                class:active={$activeTab === 'report'}
-                on:click={() => activeTab.set('report')}
-                title="Buka & Cetak Laporan Keuangan Bulanan (A4)"
-                aria-label="Laporan Bulanan A4"
+                class="nav-scan-btn"
+                on:click={openScanReceiptModal}
+                title="Scan Struk Belanja (Gemini AI)"
+                aria-label="Scan Struk Belanja"
             >
-                <span>📑</span>
-                <span class="report-btn-text">Laporan</span>
+                <span>📷</span>
+                <span class="hidden sm:inline">Scan Struk</span>
             </button>
 
             <!-- SYNC STATUS INDICATOR PILL -->
@@ -101,41 +72,20 @@
                 type="button"
                 class="sync-status-pill {$syncStatus.statusClass}"
                 on:click={handleSyncClick}
-                title="Status Sinkronisasi Google Sheets. Klik untuk sinkronisasi manual."
+                title="Status Sinkronisasi Cloud. Klik untuk lihat antrean."
             >
                 <span class="status-dot {$syncStatus.dotClass}"></span>
                 <span class="sync-status-text">{$syncStatus.text}</span>
             </button>
 
-            <!-- MULTI-USER PROFILE SWITCHER BADGE -->
-            <button
-                type="button"
-                class="nav-user-switcher"
-                class:active={$activeTab === 'users'}
-                on:click={() => activeTab.set('users')}
-                title="Buka Pengaturan Profil & Pengguna"
-                aria-label="Pengguna & Profil"
-            >
-                <div class="user-avatar-badge" class:active-avatar={$activeTab === 'users'}>
-                    {#if $activeUser.picture}
-                        <img src={$activeUser.picture} alt={$activeUser.name} class="nav-avatar-img">
-                    {:else if $activeUser.avatar && $activeUser.avatar.includes('<img')}
-                        {@html $activeUser.avatar}
-                    {:else}
-                        {$activeUser.avatar || '👤'}
-                    {/if}
-                </div>
-                <span class="user-name-label">{$activeUser.name}</span>
-            </button>
-
-            <!-- PRIVACY TOGGLE BUTTON -->
+            <!-- PRIVACY BALANCE MASKING EYE TOGGLE -->
             <button
                 type="button"
                 class="nav-action-icon-btn"
                 class:is-active={$privacyMode}
                 on:click={togglePrivacy}
-                title={$privacyMode ? 'Tampilkan Saldo (Privasi Aktif)' : 'Sembunyikan Saldo'}
-                aria-label="Toggle Saldo Privacy"
+                title={$privacyMode ? 'Tampilkan Saldo' : 'Sembunyikan Saldo (Rp ••••••)'}
+                aria-label="Toggle Privasi Saldo"
             >
                 {#if $privacyMode}
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -150,13 +100,25 @@
                 {/if}
             </button>
 
-            <!-- THEME TOGGLE BUTTON -->
+            <!-- PALETTE SWITCHER (BAMBOO <-> BURGUNDY) -->
+            <button
+                type="button"
+                class="palette-chip"
+                on:click={togglePalette}
+                title="Ganti Palet Tema (Bamboo / Burgundy)"
+                aria-label="Ganti Palet Tema"
+            >
+                <span class="palette-dot {$palette}"></span>
+                <span class="hidden lg:inline">{$palette === 'burgundy' ? 'Burgundy' : 'Bamboo'}</span>
+            </button>
+
+            <!-- DARK / LIGHT MODE TOGGLE -->
             <button
                 type="button"
                 class="nav-action-icon-btn"
                 on:click={toggleTheme}
                 title={$theme === 'dark' ? 'Ganti ke Mode Terang' : 'Ganti ke Mode Gelap'}
-                aria-label="Toggle Tema Gelap/Terang"
+                aria-label="Toggle Mode Gelap/Terang"
             >
                 {#if $theme === 'dark'}
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -164,16 +126,35 @@
                         <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
                     </svg>
                 {:else}
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6366f1" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
                     </svg>
                 {/if}
             </button>
 
+            <!-- PROFILE / SETTINGS QUICK SWITCHER -->
+            <button
+                type="button"
+                class="nav-user-switcher"
+                class:active={$activeTab === 'users'}
+                on:click={() => activeTab.set('users')}
+                title="Pengaturan & Profil Pengguna"
+                aria-label="Pengaturan & Profil"
+            >
+                <div class="user-avatar-badge" class:active-avatar={$activeTab === 'users'}>
+                    {#if $activeUser.picture}
+                        <img src={$activeUser.picture} alt={$activeUser.name} class="nav-avatar-img">
+                    {:else}
+                        {$activeUser.avatar || '👤'}
+                    {/if}
+                </div>
+                <span class="user-name-label hidden sm:inline">{$activeUser.name}</span>
+            </button>
+
             <!-- LOGOUT BUTTON -->
             <button
                 type="button"
-                class="nav-action-icon-btn nav-logout-btn"
+                class="nav-action-icon-btn nav-logout-btn hidden sm:flex"
                 on:click={confirmLogout}
                 title="Keluar dari sesi Personal OS"
                 aria-label="Logout"
@@ -186,4 +167,27 @@
             </button>
         </div>
     </div>
-</div>
+</header>
+
+<style>
+    .nav-scan-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 7px 11px;
+        border-radius: 12px;
+        border: 1px solid var(--border-color);
+        background: var(--primary-light);
+        color: var(--primary);
+        font-size: 12px;
+        font-weight: 800;
+        cursor: pointer;
+        transition: all 0.15s ease;
+        white-space: nowrap;
+    }
+
+    .nav-scan-btn:hover {
+        border-color: var(--primary);
+        transform: translateY(-1px);
+    }
+</style>

@@ -1,13 +1,14 @@
 <script>
     import { isAddPocketModalOpen, closeAddPocketModal, showToast } from '../stores/uiStore.js';
-    import { addCustomPocket, formatRp } from '../stores/financeStore.js';
+    import { addCustomPocket, ACCOUNT_TYPES } from '../stores/financeStore.js';
 
     let name = '';
+    let accountType = 'Kantong Budget';
     let categoryTag = 'Kantong Impian';
     let target = '';
     let initialBalance = '';
     let selectedIcon = '🎯';
-    let selectedColor = '#3b82f6';
+    let selectedColor = '#10B981';
     let isSubmitting = false;
 
     const iconPresets = [
@@ -64,6 +65,7 @@
 
             await addCustomPocket({
                 name: trimmed,
+                accountType,
                 categoryTag,
                 initialBalance: rawInit,
                 target: rawTarget,
@@ -167,7 +169,19 @@
                     >
                 </div>
 
-                <!-- 2. JENIS / KATEGORI KANTONG -->
+                <!-- 2. TIPE DOMPET / AKUN -->
+                <div>
+                    <label for="new-pocket-acc-type" style="font-size: 12px; font-weight: 700; color: var(--text-gray); display: block; margin-bottom: 6px;">
+                        Tipe Akun / Dompet
+                    </label>
+                    <select id="new-pocket-acc-type" bind:value={accountType} style="width: 100%; border-radius: 12px; margin-bottom: 10px;">
+                        {#each ACCOUNT_TYPES as accType}
+                            <option value={accType}>{accType}</option>
+                        {/each}
+                    </select>
+                </div>
+
+                <!-- 2B. JENIS / KATEGORI KANTONG -->
                 <div>
                     <span style="font-size: 12px; font-weight: 700; color: #94a3b8; display: block; margin-bottom: 6px;">
                         Jenis / Kategori Kantong
@@ -191,8 +205,8 @@
                 <!-- 3. SALDO AWAL & TARGET (2 COLUMNS) -->
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
                     <div>
-                        <label for="new-pocket-initial-bal" style="font-size: 12px; font-weight: 700; color: #94a3b8; display: block; margin-bottom: 6px;">
-                            Saldo Awal (Rp)
+                        <label for="new-pocket-initial-bal" style="font-size: 12px; font-weight: 700; color: var(--text-gray); display: block; margin-bottom: 6px;">
+                            {accountType === 'Kartu Kredit / PayLater' ? 'Tagihan Berjalan (Rp)' : 'Saldo Awal (Rp)'}
                         </label>
                         <input
                             id="new-pocket-initial-bal"

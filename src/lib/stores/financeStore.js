@@ -3,20 +3,96 @@ import CryptoJS from 'crypto-js';
 import confetti from 'canvas-confetti';
 import { activeUser, currentSessionKey } from './authStore.js';
 import { showToast, privacyMode } from './uiStore.js';
+import {
+    toSafeInt,
+    formatRpSafe,
+    sanitizeText,
+    normalizeTags,
+    getPaydayCycleInfo
+} from '../utils/financeHelpers.js';
 
 export const SHEET_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwFKHf1Kakb71JXiZ2lB0JTN24p2kyKOwPvNx_ZwxLSRZamk3ujWtBFOqPhpx8aWZXHLA/exec';
 export const SHEET_TOKEN = 'RebelAman2026';
 
+export const ACCOUNT_TYPES = [
+    'Rekening Bank',
+    'E-Wallet',
+    'Tunai',
+    'Kantong Budget',
+    'Kartu Kredit / PayLater'
+];
+
 export const CATEGORIES = {
-    makan: { name: 'Makan & Minum', icon: '🍔', color: '#f59e0b', budgetLimit: 2500000 },
-    transport: { name: 'Transportasi', icon: '🚗', color: '#06b6d4', budgetLimit: 1000000 },
-    belanja: { name: 'Belanja', icon: '🛍️', color: '#ec4899', budgetLimit: 1500000 },
-    tagihan: { name: 'Tagihan', icon: '🏠', color: '#8b5cf6', budgetLimit: 1200000 },
-    hiburan: { name: 'Hiburan', icon: '🎮', color: '#f43f5e', budgetLimit: 600000 },
-    kesehatan: { name: 'Kesehatan', icon: '💊', color: '#10b981', budgetLimit: 500000 },
-    gaji: { name: 'Gaji / Bisnis', icon: '💼', color: '#059669' },
-    investasi: { name: 'Investasi / Emas', icon: '🪙', color: '#eab308' },
-    lainnya: { name: 'Lainnya', icon: '📦', color: '#64748b', budgetLimit: 500000 }
+    makan: {
+        name: 'Makan & Minum',
+        icon: '🍔',
+        color: '#f59e0b',
+        budgetLimit: 2500000,
+        pillar: 'needs',
+        subcategories: ['Makan Harian', 'Groceries / Bahan Masak', 'Kopi & Cafe', 'Delivery / Jajan']
+    },
+    transport: {
+        name: 'Transportasi',
+        icon: '🚗',
+        color: '#06b6d4',
+        budgetLimit: 1000000,
+        pillar: 'needs',
+        subcategories: ['BBM / Bensin', 'Ojek / Taksi Online', 'Tol & Parkir', 'Servis Kendaraan']
+    },
+    belanja: {
+        name: 'Belanja',
+        icon: '🛍️',
+        color: '#ec4899',
+        budgetLimit: 1500000,
+        pillar: 'wants',
+        subcategories: ['Kebutuhan Rumah', 'Fashion & Grooming', 'Elektronik & Gadget', 'E-Commerce']
+    },
+    tagihan: {
+        name: 'Tagihan',
+        icon: '🏠',
+        color: '#8b5cf6',
+        budgetLimit: 1200000,
+        pillar: 'needs',
+        subcategories: ['Listrik & Air', 'Internet & Pulsa', 'Kos / Cicilan Rumah', 'Biaya Admin']
+    },
+    hiburan: {
+        name: 'Hiburan',
+        icon: '🎮',
+        color: '#f43f5e',
+        budgetLimit: 600000,
+        pillar: 'wants',
+        subcategories: ['Streaming & Musik', 'Nonton / Bioskop', 'Game & Hobi', 'Liburan']
+    },
+    kesehatan: {
+        name: 'Kesehatan',
+        icon: '💊',
+        color: '#10b981',
+        budgetLimit: 500000,
+        pillar: 'needs',
+        subcategories: ['Obat & Vitamin', 'Dokter & Klinik', 'Olahraga / Gym', 'Asuransi']
+    },
+    gaji: {
+        name: 'Gaji / Bisnis',
+        icon: '💼',
+        color: '#059669',
+        pillar: 'income',
+        subcategories: ['Gaji Bulanan', 'Bonus / THR', 'Freelance / Bisnis', 'Refund / Cashback']
+    },
+    investasi: {
+        name: 'Investasi / Emas',
+        icon: '🪙',
+        color: '#eab308',
+        pillar: 'savings',
+        subcategories: ['Emas Batangan', 'Emas Digital', 'Reksa Dana / Saham', 'Dana Darurat']
+    },
+    lainnya: {
+        name: 'Lainnya',
+        icon: '📦',
+        color: '#64748b',
+        budgetLimit: 500000,
+        pillar: 'wants',
+        subcategories: ['Donasi / Hadiah', 'Penyesuaian Saldo', 'Lain-lain']
+    }
 };
 
 // Default Multi-Kantong Configuration
@@ -26,9 +102,10 @@ export const DEFAULT_POCKETS = [
         name: 'Kas',
         fullName: 'Kas Tunai',
         categoryTag: 'Kantong Bayar',
+        accountType: 'Tunai',
         role: 'Likuiditas Harian',
         icon: '💵',
-        color: '#00C49F',
+        color: '#10b981',
         bgClass: 'bg-teal',
         barClass: 'bar-teal',
         pocketClass: 'pocket-teal',
@@ -43,9 +120,10 @@ export const DEFAULT_POCKETS = [
         name: 'Tabungan',
         fullName: 'Tabungan Pribadi',
         categoryTag: 'Kantong Impian',
+        accountType: 'Rekening Bank',
         role: 'Target & Impian',
         icon: '💳',
-        color: '#FF7A00',
+        color: '#059669',
         bgClass: 'bg-orange',
         barClass: 'bar-orange',
         pocketClass: 'pocket-orange',
@@ -60,6 +138,7 @@ export const DEFAULT_POCKETS = [
         name: 'Simpanan',
         fullName: 'Simpanan Wajib',
         categoryTag: 'Kantong Nabung',
+        accountType: 'Kantong Budget',
         role: 'Dana Darurat Pokok',
         icon: '🛡️',
         color: '#8b5cf6',
@@ -77,6 +156,7 @@ export const DEFAULT_POCKETS = [
         name: 'Emas Tring',
         fullName: 'Emas Tring',
         categoryTag: 'Investasi Fisik',
+        accountType: 'Kantong Budget',
         role: 'Lindung Nilai Batangan',
         icon: '🪙',
         color: '#FDB813',
@@ -95,9 +175,10 @@ export const DEFAULT_POCKETS = [
         name: 'Emas Jago',
         fullName: 'Emas Jago',
         categoryTag: 'Investasi Digital',
+        accountType: 'E-Wallet',
         role: 'Emas Digital Likuid',
         icon: '🦁',
-        color: '#ea580c',
+        color: '#f59e0b',
         bgClass: 'bg-amber',
         barClass: 'bar-amber',
         pocketClass: 'pocket-amber',
@@ -108,6 +189,59 @@ export const DEFAULT_POCKETS = [
         actionTitle: 'Catat Emas Jago'
     }
 ];
+
+export function inferAccountType(pocket) {
+    if (pocket?.accountType && ACCOUNT_TYPES.includes(pocket.accountType)) {
+        return pocket.accountType;
+    }
+    const id = String(pocket?.id || '').toLowerCase();
+    const tag = String(pocket?.categoryTag || '').toLowerCase();
+    if (id === 'cash' || tag.includes('tunai')) return 'Tunai';
+    if (id === 'tabungan' || tag.includes('bank') || tag.includes('rekening')) return 'Rekening Bank';
+    if (tag.includes('kredit') || tag.includes('paylater') || tag.includes('kartu')) return 'Kartu Kredit / PayLater';
+    if (tag.includes('e-wallet') || tag.includes('ewallet') || id === 'jago') return 'E-Wallet';
+    return 'Kantong Budget';
+}
+
+export function isLiabilityPocket(pocket) {
+    return inferAccountType(pocket) === 'Kartu Kredit / PayLater';
+}
+
+function runSafeDataMigration() {
+    if (typeof localStorage === 'undefined') return;
+    try {
+        const ver = Number(localStorage.getItem('ark_schema_version') || '1');
+        if (ver >= 2) return;
+
+        // Preserve non-destructive snapshot before migrating schema metadata
+        if (!localStorage.getItem('ark_pre_v2_backup')) {
+            const backup = {
+                backedUpAt: new Date().toISOString(),
+                pockets: localStorage.getItem('app_pockets_list'),
+                legacyDb: localStorage.getItem('keuangan_secure_db'),
+                budgets: localStorage.getItem('category_budgets_default')
+            };
+            localStorage.setItem('ark_pre_v2_backup', JSON.stringify(backup));
+        }
+
+        const rawPockets = localStorage.getItem('app_pockets_list');
+        if (rawPockets) {
+            const parsed = JSON.parse(rawPockets);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+                const migrated = parsed.map((p) => ({
+                    ...p,
+                    accountType: inferAccountType(p)
+                }));
+                localStorage.setItem('app_pockets_list', JSON.stringify(migrated));
+            }
+        }
+        localStorage.setItem('ark_schema_version', '2');
+    } catch (e) {
+        console.warn('Schema migration notice:', e);
+    }
+}
+
+runSafeDataMigration();
 
 export function normalizePocketId(id) {
     if (!id) return 'cash';
@@ -126,7 +260,9 @@ function loadPocketsFromLocal() {
         if (raw) {
             const parsed = JSON.parse(raw);
             if (Array.isArray(parsed) && parsed.length > 0) {
-                const cleaned = parsed.filter(p => p.id !== 'bca' && p.id !== 'gopay');
+                const cleaned = parsed
+                    .filter(p => p.id !== 'bca' && p.id !== 'gopay')
+                    .map(p => ({ ...p, accountType: inferAccountType(p) }));
                 if (cleaned.length > 0) return cleaned;
             }
         }
@@ -137,37 +273,43 @@ function loadPocketsFromLocal() {
 export const pocketsList = writable(loadPocketsFromLocal());
 
 export function savePockets(list) {
-    pocketsList.set(list);
+    const normalized = (list || []).map(p => ({ ...p, accountType: inferAccountType(p) }));
+    pocketsList.set(normalized);
     try {
-        localStorage.setItem('app_pockets_list', JSON.stringify(list));
+        localStorage.setItem('app_pockets_list', JSON.stringify(normalized));
     } catch (e) {}
 }
 
 export async function addCustomPocket(pocketData) {
-    const rawName = String(pocketData.name || '').trim();
+    const rawName = sanitizeText(pocketData.name || '', 40);
     if (!rawName) return null;
 
-    const baseSlug = rawName.toLowerCase().replace(/[^a-z0-9]/g, '_').substring(0, 16);
+    const baseSlug = rawName.toLowerCase().replace(/[^a-z0-9]/g, '_').substring(0, 16) || 'pocket';
     const uniqueId = pocketData.id || `${baseSlug}_${Date.now().toString(36)}`;
-    const categoryTag = pocketData.categoryTag || 'Kantong Impian';
-    const initialBal = Number(pocketData.initialBalance || 0);
-    const targetVal = Number(pocketData.target || 0);
+    const accountType = ACCOUNT_TYPES.includes(pocketData.accountType)
+        ? pocketData.accountType
+        : inferAccountType(pocketData);
+    const categoryTag = pocketData.categoryTag || (accountType === 'Kartu Kredit / PayLater' ? 'Kartu Kredit / PayLater' : 'Kantong Impian');
+    const isLiability = accountType === 'Kartu Kredit / PayLater';
+    const initialBal = toSafeInt(pocketData.initialBalance || 0);
+    const targetVal = toSafeInt(pocketData.target || 0);
 
     const newPocket = {
         id: uniqueId,
         name: rawName,
-        fullName: pocketData.fullName || rawName,
+        fullName: sanitizeText(pocketData.fullName || rawName, 60),
         categoryTag: categoryTag,
-        role: pocketData.role || categoryTag,
-        icon: pocketData.icon || '👛',
-        color: pocketData.color || '#3b82f6',
+        accountType,
+        role: pocketData.role || accountType,
+        icon: pocketData.icon || (isLiability ? '💳' : '👛'),
+        color: pocketData.color || (isLiability ? '#f43f5e' : '#10b981'),
         bgClass: 'bg-custom',
         barClass: 'bar-custom',
         pocketClass: 'pocket-custom',
-        subdesc: pocketData.subdesc || categoryTag,
-        insight: pocketData.insight || `Pos alokasi untuk ${rawName}.`,
-        actionType: categoryTag === 'Kantong Bayar' ? 'expense' : 'income',
-        actionCategory: categoryTag === 'Kantong Bayar' ? 'belanja' : 'simpanan',
+        subdesc: pocketData.subdesc || accountType,
+        insight: pocketData.insight || `Pos alokasi ${accountType} untuk ${rawName}.`,
+        actionType: categoryTag === 'Kantong Bayar' || isLiability ? 'expense' : 'income',
+        actionCategory: categoryTag === 'Kantong Bayar' || isLiability ? 'belanja' : 'simpanan',
         actionTitle: `Catat di ${rawName}`,
         initialBalance: initialBal,
         target: targetVal,
@@ -178,22 +320,22 @@ export async function addCustomPocket(pocketData) {
     const updated = [...current, newPocket];
     savePockets(updated);
 
-    // If initial balance was specified, record initial funding transaction
+    // If initial balance was specified, record initial balance (for liability, negative unpaid bill)
     if (initialBal > 0) {
         await addTransaction({
-            type: 'income',
+            type: isLiability ? 'expense' : 'income',
             amount: initialBal,
             pocket: uniqueId,
             source: uniqueId,
-            desc: `Saldo Awal ${rawName}`,
-            category: 'saldo_awal'
+            desc: isLiability ? `Tagihan Awal ${rawName}` : `Saldo Awal ${rawName}`,
+            category: isLiability ? 'tagihan' : 'gaji'
         });
     }
 
     try {
         confetti({ particleCount: 70, spread: 60, origin: { y: 0.6 } });
     } catch (e) {}
-    showToast(`Kantong "${rawName}" berhasil dibuat!`, 'success', newPocket.icon);
+    showToast(`Dompet "${rawName}" berhasil dibuat!`, 'success', newPocket.icon);
     return newPocket;
 }
 
@@ -360,6 +502,104 @@ export function resetCategoryBudgets(month = null) {
         return next;
     });
     showToast('Batas anggaran dikembalikan ke standar!', 'info', '🔄');
+}
+
+export function copyPreviousMonthBudget(targetMonthKey) {
+    if (!targetMonthKey || targetMonthKey === 'all' || !targetMonthKey.includes('/')) {
+        showToast('Pilih bulan target terlebih dahulu.', 'warning', '⚠️');
+        return false;
+    }
+    const [m, y] = targetMonthKey.split('/').map(Number);
+    let prevM = m - 1;
+    let prevY = y;
+    if (prevM === 0) {
+        prevM = 12;
+        prevY -= 1;
+    }
+    const prevKey = `${String(prevM).padStart(2, '0')}/${prevY}`;
+    const state = get(categoryBudgets) || DEFAULT_BUDGETS;
+    const sourceMap = (state.monthly && state.monthly[prevKey]) ? state.monthly[prevKey] : state.base;
+
+    categoryBudgets.update(curr => {
+        const next = {
+            base: { ...(curr?.base || DEFAULT_BUDGETS.base) },
+            monthly: { ...(curr?.monthly || {}) }
+        };
+        next.monthly[targetMonthKey] = { ...sourceMap };
+        saveCategoryBudgets(next);
+        return next;
+    });
+    showToast(`Budget periode ${prevKey} berhasil disalin ke ${targetMonthKey}!`, 'success', '📋');
+    return true;
+}
+
+// Configurable Payday Date (1-31) per user
+function getPaydayKey() {
+    const u = get(activeUser);
+    return u ? `ark_payday_date_${u.id}` : 'ark_payday_date_default';
+}
+
+function loadPaydayDate() {
+    try {
+        const raw = typeof localStorage !== 'undefined' && (localStorage.getItem(getPaydayKey()) || localStorage.getItem('ark_payday_date_default'));
+        const num = parseInt(raw, 10);
+        if (num >= 1 && num <= 31) return num;
+    } catch (e) {}
+    return 25;
+}
+
+export const paydayDate = writable(loadPaydayDate());
+
+export function savePaydayDate(day) {
+    const clamped = Math.min(31, Math.max(1, Math.round(Number(day) || 25)));
+    paydayDate.set(clamped);
+    try {
+        if (typeof localStorage !== 'undefined') {
+            localStorage.setItem(getPaydayKey(), String(clamped));
+            localStorage.setItem('ark_payday_date_default', String(clamped));
+        }
+    } catch (e) {}
+    showToast(`Tanggal gajian disetel ke tanggal ${clamped} setiap bulan.`, 'success', '📅');
+}
+
+// Budget Pillar Plan (50/30/20 or Custom)
+const DEFAULT_BUDGET_PLAN = {
+    mode: '50_30_20', // '50_30_20' | 'custom_pct' | 'fixed_rp'
+    monthlyIncomeBase: 10000000,
+    needsPct: 50,
+    wantsPct: 30,
+    savingsPct: 20,
+    needsRp: 5000000,
+    wantsRp: 3000000,
+    savingsRp: 2000000
+};
+
+function getBudgetPlanKey() {
+    const u = get(activeUser);
+    return u ? `ark_budget_plan_${u.id}` : 'ark_budget_plan_default';
+}
+
+function loadBudgetPlan() {
+    try {
+        const raw = typeof localStorage !== 'undefined' && (localStorage.getItem(getBudgetPlanKey()) || localStorage.getItem('ark_budget_plan_default'));
+        if (raw) {
+            return { ...DEFAULT_BUDGET_PLAN, ...JSON.parse(raw) };
+        }
+    } catch (e) {}
+    return { ...DEFAULT_BUDGET_PLAN };
+}
+
+export const budgetPlan = writable(loadBudgetPlan());
+
+export function saveBudgetPlan(plan) {
+    const clean = { ...DEFAULT_BUDGET_PLAN, ...plan };
+    budgetPlan.set(clean);
+    try {
+        if (typeof localStorage !== 'undefined') {
+            localStorage.setItem(getBudgetPlanKey(), JSON.stringify(clean));
+            localStorage.setItem('ark_budget_plan_default', JSON.stringify(clean));
+        }
+    } catch (e) {}
 }
 
 // Storage helpers
@@ -795,13 +1035,12 @@ export function parseDateToTime(dateStr) {
 
 export function formatRp(angka, masked = null) {
     const isMasked = typeof masked === 'boolean' ? masked : Boolean(get(privacyMode));
-    if (isMasked) return 'Rp ***.***';
-    return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(angka || 0);
+    return formatRpSafe(angka, isMasked);
 }
 
 export function formatGram(gram, masked = null) {
     const isMasked = typeof masked === 'boolean' ? masked : Boolean(get(privacyMode));
-    if (isMasked) return '*** Gr';
+    if (isMasked) return '••• Gr';
     return `${(Number(gram) || 0).toFixed(2)} Gr`;
 }
 
@@ -1074,44 +1313,71 @@ export const filteredData = derived(
             groupedByDate[cleanD].push(trx);
         });
 
-        // Calculate Total Portfolio (Wealth) as the sum of all active pockets
-        const totalTrgRp = (balances.tring || 0) * goldP;
+        // Calculate Total Portfolio (Assets, Liabilities, Net Worth)
+        const totalTrgRp = Math.round((balances.tring || 0) * goldP);
+        let assetsTotal = 0;
+        let liabilitiesTotal = 0;
         let totalWealth = 0;
 
         activePockets.forEach(p => {
             const normId = normalizePocketId(p.id);
-            if (p.isGram || normId === 'tring') {
-                totalWealth += (balances[normId] || 0) * goldP;
+            const isGold = p.isGram || normId === 'tring';
+            const rawBal = isGold ? Math.round((balances[normId] || 0) * goldP) : Math.round(balances[normId] || 0);
+            const accType = inferAccountType(p);
+
+            totalWealth += rawBal;
+            if (accType === 'Kartu Kredit / PayLater') {
+                if (rawBal < 0) liabilitiesTotal += Math.abs(rawBal);
+                else assetsTotal += rawBal;
             } else {
-                totalWealth += (balances[normId] || 0);
+                if (rawBal >= 0) assetsTotal += rawBal;
+                else liabilitiesTotal += Math.abs(rawBal);
             }
         });
 
-        const safeTotal = totalWealth > 0 ? totalWealth : 1;
+        const netWorth = assetsTotal - liabilitiesTotal;
+        const safeTotal = Math.abs(totalWealth) > 0 ? Math.abs(totalWealth) : 1;
 
         // Build computed pockets with live balances, percentage shares, and target progress
         const computedPockets = activePockets.map(p => {
             const normId = normalizePocketId(p.id);
             const isGoldGram = p.isGram || normId === 'tring';
-            const amount = isGoldGram ? (balances[normId] || 0) * goldP : (balances[normId] || 0);
+            const amount = isGoldGram ? Math.round((balances[normId] || 0) * goldP) : Math.round(balances[normId] || 0);
             const extraInfo = isGoldGram ? `${(balances[normId] || 0).toFixed(2)} Gram` : undefined;
             const target = Number(p.target || 0);
-            const targetProgress = target > 0 ? Math.min(Math.round((amount / target) * 100), 100) : null;
-            const share = totalWealth > 0 ? Math.max(0, Math.min(Math.round((amount / safeTotal) * 100), 100)) : 0;
+            const accType = inferAccountType(p);
+            const isLiability = accType === 'Kartu Kredit / PayLater';
+            const targetProgress = target > 0 ? Math.min(Math.round((Math.max(0, amount) / target) * 100), 100) : null;
+            const share = totalWealth > 0 && amount > 0 ? Math.max(0, Math.min(Math.round((amount / safeTotal) * 100), 100)) : 0;
             return {
                 ...p,
+                accountType: accType,
+                isLiability,
                 amount,
                 extraInfo,
                 target,
                 targetProgress,
                 share,
-                healthStatus: targetProgress !== null ? (targetProgress >= 100 ? 'Tercapai 🎉' : `${targetProgress}% Target`) : (share >= 15 ? 'Cadangan Aman' : share > 0 ? 'Aktif' : 'Kosong'),
-                healthType: targetProgress !== null ? (targetProgress >= 100 ? 'safe' : 'info') : (share >= 15 ? 'safe' : share > 0 ? 'info' : 'warning')
+                healthStatus: isLiability
+                    ? (amount < 0 ? `Tagihan ${formatRp(Math.abs(amount), false)}` : 'Bebas Tagihan')
+                    : targetProgress !== null
+                      ? (targetProgress >= 100 ? 'Tercapai 🎉' : `${targetProgress}% Target`)
+                      : (share >= 15 ? 'Cadangan Aman' : amount > 0 ? 'Aktif' : 'Kosong'),
+                healthType: isLiability
+                    ? (amount < 0 ? 'warning' : 'safe')
+                    : targetProgress !== null
+                      ? (targetProgress >= 100 ? 'safe' : 'info')
+                      : (share >= 15 ? 'safe' : amount > 0 ? 'info' : 'warning')
             };
         });
 
-        const cash = balances.cash || 0;
-        const totalGold = totalTrgRp + (balances.jago || 0);
+        const groupedPockets = ACCOUNT_TYPES.map(type => ({
+            type,
+            pockets: computedPockets.filter(p => p.accountType === type)
+        })).filter(g => g.pockets.length > 0);
+
+        const cash = Math.round(balances.cash || 0);
+        const totalGold = totalTrgRp + Math.round(balances.jago || 0);
 
         const cashShare = computedPockets.find(p => p.id === 'cash')?.share || 0;
         const simShare = computedPockets.find(p => p.id === 'simpanan')?.share || 0;
@@ -1133,17 +1399,21 @@ export const filteredData = derived(
             groupedDates,
             totals: {
                 cash,
-                totalSimAll: balances.simpanan || 0,
-                totalPriAll: balances.tabungan || 0,
+                totalSimAll: Math.round(balances.simpanan || 0),
+                totalPriAll: Math.round(balances.tabungan || 0),
                 totalTrgAll: balances.tring || 0,
                 totalTrgRp,
-                totalJagAll: balances.jago || 0,
+                totalJagAll: Math.round(balances.jago || 0),
                 totalWealth,
+                assetsTotal,
+                liabilitiesTotal,
+                netWorth,
                 totalGold,
                 balances
             },
             shares: { cashShare, simShare, priShare, trgShare, jagShare },
             computedPockets,
+            groupedPockets,
             filteredInc,
             filteredExp,
             netCashflow,
@@ -1155,20 +1425,89 @@ export const filteredData = derived(
     }
 );
 
-// Derived store for Category Budget calculations & alert threshold states
+// Derived store for Category Budget calculations, cycle progress & alert threshold states
 export const categoryBudgetSummary = derived(
-    [filteredData],
-    () => {
+    [transactions, categoryBudgets, selectedMonth, paydayDate],
+    ([$txs, $budgets, $month, $payday]) => {
+        const now = new Date();
+        const curKey = `${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
+        const activeMonthKey = ($month && $month !== 'all') ? $month : curKey;
+        const cycleInfo = getPaydayCycleInfo($payday || 25, now);
+
+        const expenseKeys = ['makan', 'transport', 'belanja', 'tagihan', 'hiburan', 'kesehatan', 'lainnya'];
+        const spentByCat = {};
+        expenseKeys.forEach(k => { spentByCat[k] = 0; });
+
+        ($txs || []).forEach(trx => {
+            if (trx.type !== 'expense' && trx.type !== 'jago' && trx.type !== 'inv_jago') return;
+            const cleanD = cleanDateStr(trx.date);
+            if (!cleanD || !cleanD.includes('/')) return;
+            const parts = cleanD.split('/');
+            if (parts.length !== 3) return;
+            if (`${parts[1]}/${parts[2]}` !== activeMonthKey) return;
+
+            const amt = toSafeInt(trx.amount);
+            const cat = String(trx.category || '').toLowerCase();
+            if (spentByCat[cat] !== undefined) {
+                spentByCat[cat] += amt;
+            } else {
+                spentByCat.lainnya += amt;
+            }
+        });
+
+        const monthMap = ($budgets?.monthly && $budgets.monthly[activeMonthKey]) || {};
+        const baseMap = $budgets?.base || DEFAULT_BUDGETS.base;
+
+        let totalLimit = 0;
+        let totalSpent = 0;
+
+        const items = expenseKeys.map(key => {
+            const meta = CATEGORIES[key] || { name: key, icon: '📦', color: '#64748b', pillar: 'wants' };
+            const limit = toSafeInt(monthMap[key] !== undefined ? monthMap[key] : (baseMap[key] !== undefined ? baseMap[key] : meta.budgetLimit || 0));
+            const spent = toSafeInt(spentByCat[key] || 0);
+            const remaining = limit - spent;
+            const percentage = limit > 0 ? Math.round((spent / limit) * 100) : (spent > 0 ? 100 : 0);
+            const isOver = limit > 0 ? spent > limit : spent > 0;
+            const isWarning = !isOver && limit > 0 && percentage >= 80;
+
+            totalLimit += limit;
+            totalSpent += spent;
+
+            return {
+                key,
+                name: meta.name,
+                icon: meta.icon,
+                color: meta.color,
+                pillar: meta.pillar || 'wants',
+                limit,
+                spent,
+                remaining,
+                percentage,
+                isOver,
+                isWarning
+            };
+        });
+
+        const sortedItems = [...items].sort((a, b) => b.percentage - a.percentage);
+        const totalRemaining = totalLimit - totalSpent;
+        const totalPercentage = totalLimit > 0 ? Math.round((totalSpent / totalLimit) * 100) : 0;
+        const dailySafeToSpend = totalRemaining > 0
+            ? Math.round(totalRemaining / Math.max(1, cycleInfo.daysRemaining))
+            : 0;
+
         return {
-            items: [],
-            sortedItems: [],
-            totalLimit: 0,
-            totalSpent: 0,
-            totalRemaining: 0,
-            totalPercentage: 0,
-            isOverallOverbudget: false,
-            overbudgetCategories: [],
-            warningCategories: []
+            activeMonthKey,
+            cycleInfo,
+            items,
+            sortedItems,
+            totalLimit,
+            totalSpent,
+            totalRemaining,
+            totalPercentage,
+            dailySafeToSpend,
+            isOverallOverbudget: totalLimit > 0 && totalSpent > totalLimit,
+            overbudgetCategories: items.filter(i => i.isOver),
+            warningCategories: items.filter(i => i.isWarning)
         };
     }
 );
@@ -1178,13 +1517,24 @@ export async function addTransaction(txData) {
     const active = get(activeUser);
     const d = new Date();
     const todayStr = String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear();
+    const timeStr = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
     const finalDate = txData.date ? cleanDateStr(txData.date) : todayStr;
     const pocket = txData.pocket || txData.source || 'cash';
+    const isGramTx = txData.type === 'tring' || (txData.type === 'withdraw' && txData.source === 'tring');
+    const safeAmount = isGramTx
+        ? Math.max(0, Number(txData.amount) || 0)
+        : toSafeInt(txData.amount);
+
     const newTrx = {
         id: Math.floor(100000 + Math.random() * 900000).toString(),
         date: finalDate,
-        desc: txData.desc,
-        amount: txData.amount,
+        time: sanitizeText(txData.time || timeStr, 10),
+        desc: sanitizeText(txData.desc || 'Transaksi', 140),
+        notes: sanitizeText(txData.notes || '', 300),
+        tags: normalizeTags(txData.tags || []),
+        subCategory: sanitizeText(txData.subCategory || '', 60),
+        isReconciliation: Boolean(txData.isReconciliation),
+        amount: safeAmount,
         type: txData.type,
         pocket: pocket,
         source: txData.source || pocket,
@@ -1200,10 +1550,12 @@ export async function addTransaction(txData) {
     });
 
     const pMeta = getPocketMeta(pocket);
-    try {
-        confetti({ particleCount: 50, spread: 60, origin: { y: 0.7 } });
-    } catch (e) {}
-    showToast(`Transaksi <b>"${newTrx.desc}"</b> (${pMeta.name}) berhasil dicatat!`, 'success', '💰');
+    if (!txData.silent) {
+        try {
+            confetti({ particleCount: 50, spread: 60, origin: { y: 0.7 } });
+        } catch (e) {}
+        showToast(`Transaksi <b>"${newTrx.desc}"</b> (${pMeta.name}) berhasil dicatat!`, 'success', '💰');
+    }
     enqueueOfflineAction('add', newTrx);
     return newTrx;
 }
@@ -1213,7 +1565,11 @@ export async function editTransaction(id, updatedFields) {
     transactions.update(list => {
         const updated = list.map(t => {
             if (String(t.id) === String(id)) {
-                target = { ...t, ...updatedFields };
+                const sanitizedFields = { ...updatedFields };
+                if (sanitizedFields.desc !== undefined) sanitizedFields.desc = sanitizeText(sanitizedFields.desc, 140);
+                if (sanitizedFields.notes !== undefined) sanitizedFields.notes = sanitizeText(sanitizedFields.notes, 300);
+                if (sanitizedFields.tags !== undefined) sanitizedFields.tags = normalizeTags(sanitizedFields.tags);
+                target = { ...t, ...sanitizedFields };
                 if (updatedFields.pocket && !updatedFields.source) {
                     target.source = updatedFields.pocket;
                 } else if (updatedFields.source && !updatedFields.pocket) {
@@ -1245,7 +1601,7 @@ export async function deleteTransaction(id) {
     enqueueOfflineAction('delete', { id });
 }
 
-export async function transferPockets(fromPocket, toPocket, amount, customDesc) {
+export async function transferPockets(fromPocket, toPocket, amount, customDesc, adminFee = 0, txDate = null) {
     if (fromPocket === toPocket) {
         showToast('Kantong sumber dan tujuan tidak boleh sama!', 'error', '⚠️');
         return;
@@ -1254,17 +1610,22 @@ export async function transferPockets(fromPocket, toPocket, amount, customDesc) 
     const toMeta = getPocketMeta(toPocket);
 
     const d = new Date();
-    const dStr = String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear();
+    const dStr = txDate ? cleanDateStr(txDate) : (String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear());
+    const timeStr = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
     const active = get(activeUser);
 
     const isGram = (fromPocket === 'tring' || toPocket === 'tring');
-    const displayAmt = isGram ? `${amount} Gr` : formatRp(amount);
+    const safeAmt = isGram ? Math.max(0, Number(amount) || 0) : toSafeInt(amount);
+    const safeFee = toSafeInt(adminFee);
+    const displayAmt = isGram ? `${safeAmt} Gr` : formatRp(safeAmt);
 
     const newTrx = {
         id: Math.floor(100000 + Math.random() * 900000).toString(),
         date: dStr,
-        desc: customDesc || `Pindah: ${fromMeta.name} ➔ ${toMeta.name}`,
-        amount: Number(amount),
+        time: timeStr,
+        desc: sanitizeText(customDesc || `Pindah: ${fromMeta.name} ➔ ${toMeta.name}`, 140),
+        amount: safeAmt,
+        adminFee: safeFee,
         type: 'transfer',
         source: fromPocket,
         category: toPocket,
@@ -1273,14 +1634,135 @@ export async function transferPockets(fromPocket, toPocket, amount, customDesc) 
         userName: active ? active.name : 'Rebel'
     };
 
+    const batch = [newTrx];
+
+    // Log optional Admin / Transfer Fee cleanly as an expense from source pocket
+    let feeTrx = null;
+    if (safeFee > 0) {
+        feeTrx = {
+            id: Math.floor(100000 + Math.random() * 900000).toString(),
+            date: dStr,
+            time: timeStr,
+            desc: sanitizeText(`Biaya Admin Transfer (${fromMeta.name} ➔ ${toMeta.name})`, 140),
+            amount: safeFee,
+            type: 'expense',
+            pocket: fromPocket,
+            source: fromPocket,
+            category: 'tagihan',
+            subCategory: 'Biaya Admin',
+            userId: active ? active.id : 'user_rebel',
+            userName: active ? active.name : 'Rebel'
+        };
+        batch.unshift(feeTrx);
+    }
+
     transactions.update(list => {
-        const updated = [newTrx, ...list];
+        const updated = [...batch, ...list];
         saveToLocal(updated);
         return updated;
     });
 
-    showToast(`Transfer <b>${displayAmt}</b> dari <b>${fromMeta.name}</b> ke <b>${toMeta.name}</b> berhasil!`, 'success', '⇄');
+    const feeSuffix = safeFee > 0 ? ` (+ Biaya Admin ${formatRp(safeFee)})` : '';
+    showToast(`Transfer <b>${displayAmt}</b> dari <b>${fromMeta.name}</b> ke <b>${toMeta.name}</b> berhasil${feeSuffix}!`, 'success', '⇄');
     enqueueOfflineAction('add', newTrx);
+    if (feeTrx) enqueueOfflineAction('add', feeTrx);
+}
+
+export async function reconcilePocketBalance(pocketId, actualBalance, note = '') {
+    const data = get(filteredData);
+    const normId = normalizePocketId(pocketId);
+    const pocketMeta = getPocketMeta(normId);
+    const isGram = Boolean(pocketMeta.isGram || normId === 'tring');
+    const currentRaw = data?.totals?.balances?.[normId] || 0;
+
+    if (isGram) {
+        const targetGram = Math.max(0, Number(actualBalance) || 0);
+        const delta = Number((targetGram - currentRaw).toFixed(4));
+        if (Math.abs(delta) < 0.001) {
+            showToast('Saldo emas sudah sesuai, tidak ada penyesuaian.', 'info', '✅');
+            return null;
+        }
+        return await addTransaction({
+            type: delta > 0 ? 'tring' : 'withdraw',
+            amount: Math.abs(delta),
+            pocket: normId,
+            source: normId,
+            category: 'investasi',
+            desc: sanitizeText(note || `Sesuaikan Saldo ${pocketMeta.name}`, 140),
+            isReconciliation: true
+        });
+    }
+
+    const targetInt = toSafeInt(actualBalance, true);
+    const currentInt = Math.round(currentRaw);
+    const delta = targetInt - currentInt;
+    if (delta === 0) {
+        showToast('Saldo dompet sudah sesuai, tidak ada penyesuaian.', 'info', '✅');
+        return null;
+    }
+
+    return await addTransaction({
+        type: delta > 0 ? 'income' : 'expense',
+        amount: Math.abs(delta),
+        pocket: normId,
+        source: normId,
+        category: 'lainnya',
+        subCategory: 'Penyesuaian Saldo',
+        desc: sanitizeText(note || `Sesuaikan Saldo ${pocketMeta.name}`, 140),
+        isReconciliation: true
+    });
+}
+
+export async function importTransactionsBatch(rows, targetPocket = 'cash') {
+    if (!Array.isArray(rows) || rows.length === 0) return 0;
+    const active = get(activeUser);
+    const existing = get(transactions) || [];
+    const sigSet = new Set(
+        existing.map(t => `${cleanDateStr(t.date)}|${String(t.desc || '').toLowerCase()}|${toSafeInt(t.amount)}|${t.type}`)
+    );
+
+    const toInsert = [];
+    for (const r of rows) {
+        const dateClean = cleanDateStr(r.date);
+        const descClean = sanitizeText(r.desc || 'Impor Mutasi', 140);
+        const amtClean = toSafeInt(r.amount);
+        const typeClean = r.type === 'income' ? 'income' : 'expense';
+        if (amtClean <= 0) continue;
+
+        const sig = `${dateClean}|${descClean.toLowerCase()}|${amtClean}|${typeClean}`;
+        if (sigSet.has(sig)) continue;
+        sigSet.add(sig);
+
+        toInsert.push({
+            id: Math.floor(100000 + Math.random() * 900000).toString(),
+            date: dateClean,
+            time: '12:00',
+            desc: descClean,
+            amount: amtClean,
+            type: typeClean,
+            pocket: targetPocket,
+            source: targetPocket,
+            category: r.category || (typeClean === 'income' ? 'gaji' : 'lainnya'),
+            tags: ['import_csv'],
+            userId: active ? active.id : 'user_rebel',
+            userName: active ? active.name : 'Rebel'
+        });
+    }
+
+    if (toInsert.length === 0) {
+        showToast('Semua baris sudah tercatat (duplikat dilewati).', 'info', 'ℹ️');
+        return 0;
+    }
+
+    transactions.update(list => {
+        const updated = [...toInsert, ...list];
+        saveToLocal(updated);
+        return updated;
+    });
+
+    toInsert.forEach(t => enqueueOfflineAction('add', t));
+    showToast(`${toInsert.length} transaksi dari CSV berhasil diimpor!`, 'success', '📥');
+    return toInsert.length;
 }
 
 export function exportToCSV() {
@@ -1451,6 +1933,8 @@ if (typeof window !== 'undefined') {
     window.addEventListener('active-user-changed', () => {
         transactions.set(loadFromLocal());
         categoryBudgets.set(loadCategoryBudgetsFromLocal());
+        paydayDate.set(loadPaydayDate());
+        budgetPlan.set(loadBudgetPlan());
         updateSyncIndicator();
         syncTransactionsFromSheet();
     });
@@ -1458,6 +1942,8 @@ if (typeof window !== 'undefined') {
     window.addEventListener('app-logged-in', () => {
         transactions.set(loadFromLocal());
         categoryBudgets.set(loadCategoryBudgetsFromLocal());
+        paydayDate.set(loadPaydayDate());
+        budgetPlan.set(loadBudgetPlan());
         fetchLiveGoldPrice();
         syncTransactionsFromSheet();
     });
