@@ -357,11 +357,15 @@
     }
 
     .nw-title {
-        font-size: clamp(24px, 4.5vw, 34px);
+        font-size: clamp(1.5rem, 7vw, 2.25rem);
         font-weight: 800;
         color: var(--text-dark);
         letter-spacing: -0.02em;
         margin: 2px 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 100%;
     }
 
     .nw-subtitle {
@@ -398,30 +402,44 @@
 
     .nw-breakdown-strip {
         display: grid;
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: minmax(0, 1fr);
         gap: 10px;
+        min-width: 0;
+    }
+
+    @media (min-width: 360px) {
+        .nw-breakdown-strip {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
     }
 
     .nw-stat-box {
         background: var(--list-bg);
         border: 1px solid var(--border-color);
         border-radius: 14px;
-        padding: 10px 14px;
+        padding: 10px 12px;
         display: flex;
         flex-direction: column;
         gap: 2px;
+        min-width: 0;
     }
 
     .nw-stat-lbl {
         font-size: 11px;
         font-weight: 700;
         color: var(--text-gray);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
     .nw-stat-val {
-        font-size: 15px;
+        font-size: clamp(1.05rem, 4.2vw, 1.25rem);
         font-weight: 800;
         color: var(--text-dark);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
 
     .nw-stat-box.asset .nw-stat-val {
@@ -513,17 +531,19 @@
 
     .pocket-cards-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
         gap: 12px;
+        min-width: 0;
     }
 
     .pocket-card {
-        padding: 16px;
+        padding: 14px;
         border-radius: 18px;
         cursor: pointer;
         display: flex;
         flex-direction: column;
         gap: 10px;
+        min-width: 0;
     }
 
     .pocket-card:hover {

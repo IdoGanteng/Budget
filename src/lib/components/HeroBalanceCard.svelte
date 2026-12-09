@@ -310,39 +310,41 @@
     <!-- TODAY'S CASHFLOW SNAPSHOT (SIDE-BY-SIDE CARDS) -->
     <div class="today-snapshot-grid">
         <div class="budggt-card snapshot-card income">
-            <div class="snap-icon">📈</div>
-            <div class="snap-meta">
+            <div class="snap-top-line">
+                <div class="snap-icon">📈</div>
                 <span class="snap-label">Pemasukan Hari Ini</span>
-                <strong class="snap-value tabular-nums text-inc">
-                    {formatRp(todayStats.todayInc, $privacyMode)}
-                </strong>
+                <button
+                    type="button"
+                    class="snap-add-mini"
+                    on:click={() => openAddTxModal({ type: 'income', category: 'gaji', title: 'Catat Pemasukan' })}
+                    title="Tambah Pemasukan Hari Ini"
+                    aria-label="Tambah Pemasukan Hari Ini"
+                >
+                    ＋
+                </button>
             </div>
-            <button
-                type="button"
-                class="snap-add-mini"
-                on:click={() => openAddTxModal({ type: 'income', category: 'gaji', title: 'Catat Pemasukan' })}
-                title="Tambah Pemasukan Hari Ini"
-            >
-                ＋
-            </button>
+            <strong class="snap-value tabular-nums text-inc">
+                {formatRp(todayStats.todayInc, $privacyMode)}
+            </strong>
         </div>
 
         <div class="budggt-card snapshot-card expense">
-            <div class="snap-icon">💸</div>
-            <div class="snap-meta">
+            <div class="snap-top-line">
+                <div class="snap-icon">💸</div>
                 <span class="snap-label">Pengeluaran Hari Ini</span>
-                <strong class="snap-value tabular-nums text-exp">
-                    {formatRp(todayStats.todayExp, $privacyMode)}
-                </strong>
+                <button
+                    type="button"
+                    class="snap-add-mini"
+                    on:click={() => openAddTxModal({ type: 'expense', category: 'makan', title: 'Catat Pengeluaran' })}
+                    title="Tambah Pengeluaran Hari Ini"
+                    aria-label="Tambah Pengeluaran Hari Ini"
+                >
+                    ＋
+                </button>
             </div>
-            <button
-                type="button"
-                class="snap-add-mini"
-                on:click={() => openAddTxModal({ type: 'expense', category: 'makan', title: 'Catat Pengeluaran' })}
-                title="Tambah Pengeluaran Hari Ini"
-            >
-                ＋
-            </button>
+            <strong class="snap-value tabular-nums text-exp">
+                {formatRp(todayStats.todayExp, $privacyMode)}
+            </strong>
         </div>
     </div>
 </section>
@@ -351,7 +353,9 @@
     .sekilas-dashboard {
         display: flex;
         flex-direction: column;
-        gap: 16px;
+        gap: 14px;
+        width: 100%;
+        min-width: 0;
     }
 
     .sekilas-top-row {
@@ -359,14 +363,20 @@
         flex-wrap: wrap;
         align-items: flex-end;
         justify-content: space-between;
-        gap: 12px;
+        gap: 10px;
+        min-width: 0;
+    }
+
+    .greeting-cluster {
+        min-width: 0;
+        flex: 1 1 200px;
     }
 
     .greeting-pill {
         display: inline-flex;
         align-items: center;
         gap: 5px;
-        font-size: 11.5px;
+        font-size: 11px;
         font-weight: 800;
         color: var(--primary);
         background: var(--primary-light);
@@ -376,11 +386,12 @@
     }
 
     .greeting-heading {
-        font-size: 22px;
+        font-size: clamp(1.2rem, 5vw, 1.5rem);
         font-weight: 800;
         color: var(--text-dark);
         line-height: 1.2;
         letter-spacing: -0.02em;
+        margin: 0;
     }
 
     .greeting-heading span {
@@ -388,35 +399,39 @@
     }
 
     .greeting-sub {
-        font-size: 12.5px;
+        font-size: 12px;
         color: var(--text-gray);
-        margin-top: 3px;
+        margin: 3px 0 0;
     }
 
     .hero-controls-cluster {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 6px;
+        max-width: 100%;
+        min-width: 0;
     }
 
     .segmented-view-pill {
         display: inline-flex;
-        padding: 4px;
-        border-radius: 14px;
+        padding: 3px;
+        border-radius: 13px;
         background: var(--card-bg-solid);
         border: 1px solid var(--border-color);
-        gap: 4px;
+        gap: 3px;
+        min-width: 0;
     }
 
     .seg-btn {
         border: none;
         background: transparent;
         color: var(--text-gray);
-        font-size: 12px;
+        font-size: 11.5px;
         font-weight: 700;
-        padding: 6px 12px;
+        padding: 6px 10px;
         border-radius: 10px;
         cursor: pointer;
+        white-space: nowrap;
         transition: all 0.15s ease;
     }
 
@@ -426,27 +441,31 @@
     }
 
     .hero-eye-btn {
-        width: 38px;
-        height: 38px;
-        border-radius: 12px;
+        width: 36px;
+        height: 36px;
+        border-radius: 11px;
         border: 1px solid var(--border-color);
         background: var(--card-bg-solid);
-        font-size: 16px;
+        font-size: 15px;
         cursor: pointer;
         display: flex;
         align-items: center;
         justify-content: center;
+        flex-shrink: 0;
     }
 
     .hero-main-grid {
         display: grid;
-        grid-template-columns: 1fr;
-        gap: 16px;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
+        width: 100%;
+        min-width: 0;
     }
 
     @media (min-width: 900px) {
         .hero-main-grid {
-            grid-template-columns: 1.45fr 1fr;
+            grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+            gap: 16px;
         }
     }
 
@@ -456,15 +475,16 @@
         display: flex;
         flex-direction: column;
         justify-content: space-between;
-        gap: 14px;
+        gap: 12px;
+        min-width: 0;
     }
 
     .safe-card-glow {
         position: absolute;
         top: -60px;
         right: -50px;
-        width: 210px;
-        height: 210px;
+        width: 190px;
+        height: 190px;
         border-radius: 50%;
         background: var(--primary-light);
         filter: blur(45px);
@@ -475,45 +495,60 @@
         display: flex;
         align-items: flex-start;
         justify-content: space-between;
-        gap: 10px;
+        gap: 8px;
         position: relative;
         z-index: 1;
+        min-width: 0;
+    }
+
+    .safe-card-header > div {
+        min-width: 0;
+        flex: 1;
     }
 
     .safe-eyebrow {
-        font-size: 12px;
+        font-size: 11px;
         font-weight: 800;
         text-transform: uppercase;
         letter-spacing: 0.05em;
         color: var(--text-gray);
+        display: block;
     }
 
     .safe-formula-hint {
-        font-size: 11.5px;
+        font-size: 11px;
         color: var(--text-muted);
         margin-top: 2px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
     .payday-chip {
         border: 1px solid var(--border-color);
         background: var(--list-bg);
         color: var(--text-dark);
-        font-size: 11.5px;
+        font-size: 11px;
         font-weight: 700;
-        padding: 6px 11px;
+        padding: 5px 9px;
         border-radius: 999px;
         cursor: pointer;
         white-space: nowrap;
+        flex-shrink: 0;
     }
 
     .safe-hero-amount {
-        font-size: clamp(28px, 5vw, 40px);
+        font-size: clamp(1.5rem, 7vw, 2.25rem);
         font-weight: 800;
         letter-spacing: -0.03em;
         color: var(--text-dark);
-        line-height: 1.1;
+        line-height: 1.12;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
         position: relative;
         z-index: 1;
+        max-width: 100%;
     }
 
     .safe-hero-amount.is-over {
@@ -521,10 +556,10 @@
     }
 
     .per-day-unit {
-        font-size: 16px;
+        font-size: clamp(0.8rem, 3vw, 1rem);
         font-weight: 600;
         color: var(--text-gray);
-        margin-left: 4px;
+        margin-left: 3px;
     }
 
     .over-budget-alert-bar {
@@ -532,21 +567,23 @@
         color: var(--expense);
         border: 1px solid var(--expense);
         border-radius: 12px;
-        padding: 9px 12px;
-        font-size: 12.5px;
+        padding: 8px 11px;
+        font-size: 12px;
         font-weight: 600;
     }
 
     .cycle-progress-wrap {
         display: flex;
         flex-direction: column;
-        gap: 6px;
+        gap: 5px;
+        min-width: 0;
     }
 
     .cycle-progress-labels {
         display: flex;
         justify-content: space-between;
-        font-size: 11.5px;
+        gap: 8px;
+        font-size: 11px;
         color: var(--text-gray);
         font-weight: 600;
     }
@@ -577,39 +614,42 @@
     .networth-mini-row {
         display: flex;
         flex-wrap: wrap;
-        gap: 8px;
+        gap: 6px;
     }
 
     .nw-pill {
-        font-size: 12px;
+        font-size: 11.5px;
         color: var(--text-gray);
         background: var(--list-bg);
         border: 1px solid var(--border-color);
-        padding: 5px 10px;
+        padding: 5px 9px;
         border-radius: 10px;
     }
 
     .hero-quick-actions {
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: 8px;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 6px;
         position: relative;
         z-index: 1;
+        width: 100%;
     }
 
     .hq-btn {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 6px;
-        padding: 10px 12px;
-        border-radius: 14px;
+        gap: 4px;
+        padding: 9px 6px;
+        border-radius: 12px;
         border: 1px solid var(--border-color);
         background: var(--list-bg);
         color: var(--text-dark);
-        font-size: 12.5px;
+        font-size: 11.5px;
         font-weight: 700;
         cursor: pointer;
+        white-space: nowrap;
+        min-width: 0;
         transition: transform 0.15s ease, border-color 0.15s ease;
     }
 
@@ -635,28 +675,31 @@
         display: flex;
         flex-direction: column;
         justify-content: space-between;
-        gap: 14px;
+        gap: 12px;
+        min-width: 0;
     }
 
     .health-header {
         display: flex;
         align-items: flex-start;
         justify-content: space-between;
-        gap: 10px;
+        gap: 8px;
+        min-width: 0;
     }
 
     .health-subtitle {
-        font-size: 15px;
+        font-size: 14.5px;
         font-weight: 800;
         color: var(--text-dark);
-        margin-top: 2px;
+        margin: 2px 0 0;
     }
 
     .health-status-badge {
-        padding: 5px 12px;
+        padding: 4px 10px;
         border-radius: 999px;
-        font-size: 12px;
+        font-size: 11.5px;
         font-weight: 800;
+        flex-shrink: 0;
     }
 
     .health-status-badge.good {
@@ -677,19 +720,28 @@
     .health-meter-row {
         display: flex;
         align-items: center;
-        gap: 16px;
+        gap: 12px;
+        min-width: 0;
     }
 
     .health-ring {
-        width: 92px;
-        height: 92px;
+        width: 78px;
+        height: 78px;
         border-radius: 50%;
         background: conic-gradient(var(--ring-accent) var(--score-pct), var(--list-bg) 0);
         display: flex;
         align-items: center;
         justify-content: center;
         flex-shrink: 0;
-        padding: 8px;
+        padding: 7px;
+    }
+
+    @media (min-width: 400px) {
+        .health-ring {
+            width: 88px;
+            height: 88px;
+            padding: 8px;
+        }
     }
 
     .health-ring-inner {
@@ -705,13 +757,13 @@
     }
 
     .health-ring-inner strong {
-        font-size: 24px;
+        font-size: 21px;
         font-weight: 800;
         color: var(--text-dark);
     }
 
     .health-ring-inner span {
-        font-size: 10.5px;
+        font-size: 10px;
         color: var(--text-muted);
         font-weight: 700;
         margin-top: 2px;
@@ -721,18 +773,21 @@
         flex: 1;
         display: flex;
         flex-direction: column;
-        gap: 10px;
+        gap: 8px;
         min-width: 0;
     }
 
     .health-trend-pill {
-        font-size: 11.5px;
+        font-size: 11px;
         font-weight: 700;
-        padding: 5px 9px;
-        border-radius: 10px;
+        padding: 4px 8px;
+        border-radius: 9px;
         background: var(--list-bg);
         color: var(--text-gray);
-        width: fit-content;
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
     .health-trend-pill.up {
@@ -748,13 +803,14 @@
     .health-mini-metrics {
         display: flex;
         flex-direction: column;
-        gap: 5px;
+        gap: 4px;
     }
 
     .hm-row {
         display: flex;
         justify-content: space-between;
-        font-size: 12px;
+        gap: 8px;
+        font-size: 11.5px;
         color: var(--text-gray);
     }
 
@@ -762,29 +818,54 @@
         color: var(--text-dark);
     }
 
-    /* TODAY'S CASHFLOW SNAPSHOT */
+    /* TODAY'S CASHFLOW SNAPSHOT (ZERO RIGHT-EDGE CLIPPING) */
     .today-snapshot-grid {
         display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 12px;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 10px;
+        width: 100%;
+        min-width: 0;
+    }
+
+    @media (min-width: 360px) {
+        .today-snapshot-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+        }
     }
 
     .snapshot-card {
         display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 12px !important;
+        border-radius: 16px !important;
+        min-width: 0;
+        overflow: hidden;
+    }
+
+    @media (min-width: 640px) {
+        .snapshot-card {
+            padding: 16px !important;
+            border-radius: 18px !important;
+        }
+    }
+
+    .snap-top-line {
+        display: flex;
         align-items: center;
-        gap: 12px;
-        padding: 15px 16px;
-        border-radius: 18px;
+        gap: 7px;
+        min-width: 0;
     }
 
     .snap-icon {
-        width: 40px;
-        height: 40px;
-        border-radius: 12px;
+        width: 30px;
+        height: 30px;
+        border-radius: 9px;
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 18px;
+        font-size: 14px;
         background: var(--list-bg);
         flex-shrink: 0;
     }
@@ -797,38 +878,43 @@
         background: var(--expense-light);
     }
 
-    .snap-meta {
+    .snap-label {
         flex: 1;
         min-width: 0;
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-    }
-
-    .snap-label {
-        font-size: 11.5px;
+        font-size: 11px;
         font-weight: 700;
         color: var(--text-gray);
-    }
-
-    .snap-value {
-        font-size: clamp(14px, 3vw, 18px);
-        font-weight: 800;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
     }
 
+    .snap-value {
+        font-size: clamp(1.05rem, 4.5vw, 1.5rem);
+        font-weight: 800;
+        line-height: 1.15;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        display: block;
+        max-width: 100%;
+    }
+
     .snap-add-mini {
-        width: 30px;
-        height: 30px;
-        border-radius: 10px;
+        width: 24px;
+        height: 24px;
+        border-radius: 8px;
         border: 1px solid var(--border-color);
         background: var(--list-bg);
         color: var(--text-dark);
         font-weight: 800;
+        font-size: 12px;
         cursor: pointer;
         flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
     }
 
     .snap-add-mini:hover {

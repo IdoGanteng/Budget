@@ -995,26 +995,20 @@ export function saveGoals(wGoal, gGoal) {
 export function cleanDateStr(dateStr) {
     if (!dateStr) return '-';
     const str = String(dateStr).trim();
-    if (str.includes('/')) {
-        const parts = str.split('/');
-        if (parts.length === 3) {
-            const day = String(parts[0]).padStart(2, '0');
-            const month = String(parts[1]).padStart(2, '0');
-            const year = parts[2];
-            return `${day}/${month}/${year}`;
-        }
+    const dmyMatch = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (dmyMatch) {
+        return `${dmyMatch[1].padStart(2, '0')}/${dmyMatch[2].padStart(2, '0')}/${dmyMatch[3]}`;
     }
-    if (str.includes('-')) {
-        const parts = str.split('-');
-        if (parts.length === 3 && parts[0].length === 4) {
-            const year = parts[0];
-            const month = String(parts[1]).padStart(2, '0');
-            const day = String(parts[2].split('T')[0]).padStart(2, '0');
-            return `${day}/${month}/${year}`;
-        }
+    const ymdSlashMatch = str.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/);
+    if (ymdSlashMatch) {
+        return `${ymdSlashMatch[3].padStart(2, '0')}/${ymdSlashMatch[2].padStart(2, '0')}/${ymdSlashMatch[1]}`;
+    }
+    const ymdDashMatch = str.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s].*)?$/);
+    if (ymdDashMatch) {
+        return `${ymdDashMatch[3].padStart(2, '0')}/${ymdDashMatch[2].padStart(2, '0')}/${ymdDashMatch[1]}`;
     }
     try {
-        const d = new Date(dateStr);
+        const d = new Date(str);
         if (!isNaN(d.getTime())) {
             return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear();
         }

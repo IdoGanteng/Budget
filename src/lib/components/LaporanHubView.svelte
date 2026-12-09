@@ -788,32 +788,46 @@
 
     .cal-weekdays {
         display: grid;
-        grid-template-columns: repeat(7, 1fr);
-        gap: 6px;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        gap: 4px;
         text-align: center;
-        font-size: 11px;
+        font-size: 10.5px;
         font-weight: 700;
         color: var(--text-muted);
     }
 
     .cal-grid {
         display: grid;
-        grid-template-columns: repeat(7, 1fr);
-        gap: 6px;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        gap: 4px;
     }
 
     .cal-cell {
-        min-height: 54px;
-        border-radius: 12px;
+        min-height: 44px;
+        min-width: 0;
+        border-radius: 10px;
         border: 1px solid var(--border-color);
         background: var(--list-bg);
         color: var(--text-dark);
-        padding: 6px;
+        padding: 4px;
         display: flex;
         flex-direction: column;
         justify-content: space-between;
         align-items: flex-start;
+        overflow: hidden;
         cursor: pointer;
+    }
+
+    @media (min-width: 640px) {
+        .cal-weekdays,
+        .cal-grid {
+            gap: 6px;
+        }
+        .cal-cell {
+            min-height: 54px;
+            padding: 6px;
+            border-radius: 12px;
+        }
     }
 
     .cal-cell.blank {
@@ -837,9 +851,13 @@
     }
 
     .cal-day-amt {
-        font-size: 10px;
+        font-size: 9px;
         font-weight: 700;
         color: var(--text-dark);
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
     .cal-day-detail {
@@ -1047,10 +1065,12 @@
     .chat-form {
         display: flex;
         gap: 8px;
+        min-width: 0;
     }
 
     .chat-form input {
         flex: 1;
+        min-width: 0;
         border-radius: 12px;
     }
 

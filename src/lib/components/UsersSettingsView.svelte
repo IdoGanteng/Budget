@@ -720,12 +720,13 @@
     .settings-page-container {
         max-width: 580px;
         width: 100%;
+        min-width: 0;
         margin-left: auto;
         margin-right: auto;
-        padding: 16px 16px 80px 16px;
+        padding: 4px 0 24px 0;
         display: flex;
         flex-direction: column;
-        gap: 20px;
+        gap: 16px;
         box-sizing: border-box;
         animation: fadeIn 0.25s ease-out;
     }
@@ -1417,7 +1418,10 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        padding: 14px 16px;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 12px 14px;
+        min-width: 0;
     }
 
     .pref-left {
@@ -1461,14 +1465,17 @@
 
     .oauth-form {
         display: flex;
-        gap: 10px;
+        flex-wrap: wrap;
+        gap: 8px;
         align-items: center;
         width: 100%;
+        min-width: 0;
         box-sizing: border-box;
     }
 
     .oauth-input {
-        flex: 1;
+        flex: 1 1 180px;
+        min-width: 0;
         font-size: 11.5px;
         padding: 9px 12px;
     }

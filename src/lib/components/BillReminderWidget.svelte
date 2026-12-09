@@ -25,9 +25,9 @@
     }
 </script>
 
-<div class="bill-reminder-widget">
-    <!-- WIDGET HEADER -->
-    <div class="widget-header">
+<div class="budggt-card bill-reminder-widget">
+    <!-- COMPACT WIDGET HEADER (NO DUPLICATE EMPTY BLOCK) -->
+    <div class="widget-header" class:no-margin={allBills.length === 0 || dueIn7Days.length === 0}>
         <div class="header-left">
             <span class="widget-icon">⏰</span>
             <div class="header-titles">
@@ -38,7 +38,7 @@
                     {:else if dueIn7Days.length > 0}
                         {dueIn7Days.length} tagihan menunggu ({formatRp(totalDue, $privacyMode)})
                     {:else}
-                        Tidak ada tagihan mendesak
+                        🎉 Semua tagihan aman terkendali
                     {/if}
                 </span>
             </div>
@@ -48,36 +48,15 @@
             type="button"
             class="btn-open-schedule"
             on:click={openRecurringModal}
-            title="Buka jadwal tagihan lengkap"
+            title="Kelola jadwal tagihan rutin"
         >
-            <span>📅</span> Jadwal Lengkap
+            <span>{allBills.length === 0 ? '＋' : '📅'}</span>
+            <span>{allBills.length === 0 ? 'Tambah Jadwal' : 'Jadwal'}</span>
         </button>
     </div>
 
-    <!-- LIST OF UPCOMING BILLS (NEXT 7 DAYS) -->
-    {#if allBills.length === 0}
-        <div class="all-clear-box">
-            <span class="all-clear-icon">📅</span>
-            <div class="all-clear-text">
-                <strong>Belum ada jadwal tagihan rutin</strong>
-                <p>Kelola dan jadwalkan pengeluaran berkala Anda dengan mudah.</p>
-            </div>
-            <button type="button" class="btn-check-all" on:click={openRecurringModal}>
-                ＋ Tambah Jadwal
-            </button>
-        </div>
-    {:else if dueIn7Days.length === 0}
-        <div class="all-clear-box">
-            <span class="all-clear-icon">🎉</span>
-            <div class="all-clear-text">
-                <strong>Semua Tagihan Aman Terkendali</strong>
-                <p>Tidak ada tagihan jatuh tempo dalam 7 hari ke depan.</p>
-            </div>
-            <button type="button" class="btn-check-all" on:click={openRecurringModal}>
-                Cek Semua Jadwal
-            </button>
-        </div>
-    {:else}
+    <!-- UPCOMING BILLS LIST (ONLY RENDERED WHEN THERE ARE DUE BILLS IN 7 DAYS) -->
+    {#if dueIn7Days.length > 0}
         <div class="upcoming-scroll-rack">
             {#each dueIn7Days as bill (bill.id)}
                 {@const pocketMeta = getPocketMeta(bill.sourcePocketId)}
@@ -97,7 +76,6 @@
                             {/if}
                         </div>
 
-                        <!-- TOMBOL HAPUS CEPAT (IKON SAMPAH 🗑️) -->
                         <button
                             type="button"
                             class="btn-card-del"
@@ -111,7 +89,7 @@
 
                     <div class="bill-card-middle">
                         <h4 class="card-bill-title">{bill.title}</h4>
-                        <span class="card-bill-amount font-mono text-exp">
+                        <span class="card-bill-amount tabular-nums text-exp">
                             {formatRp(bill.amount, $privacyMode)}
                         </span>
                     </div>
@@ -121,14 +99,13 @@
                             <span>{pocketMeta.icon || '👛'}</span> {pocketMeta.name}
                         </span>
 
-                        <!-- TOMBOL CEPAT BAYAR SEKARANG: Langsung mengisi modal + Catat -->
                         <button
                             type="button"
                             class="btn-card-pay"
                             on:click={() => handlePayNow(bill)}
-                            title="Bayar tagihan ini sekarang melalui form Catat Transaksi"
+                            title="Bayar tagihan ini sekarang"
                         >
-                            <span>⚡</span> Bayar Sekarang
+                            <span>⚡</span> Bayar
                         </button>
                     </div>
                 </div>
@@ -139,14 +116,8 @@
 
 <style>
     .bill-reminder-widget {
-        background: var(--card-bg);
-        border: 1px solid var(--border-color);
-        border-radius: var(--radius-lg, 24px);
-        padding: 16px 20px;
-        margin: 16px 0;
-        box-shadow: var(--shadow-card);
-        backdrop-filter: blur(16px);
-        -webkit-backdrop-filter: blur(16px);
+        padding: 14px 16px;
+        min-width: 0;
     }
 
     .widget-header {
@@ -154,21 +125,28 @@
         align-items: center;
         justify-content: space-between;
         margin-bottom: 12px;
-        gap: 12px;
+        gap: 10px;
         flex-wrap: wrap;
+        min-width: 0;
+    }
+
+    .widget-header.no-margin {
+        margin-bottom: 0;
     }
 
     .header-left {
         display: flex;
         align-items: center;
         gap: 10px;
+        min-width: 0;
+        flex: 1 1 180px;
     }
 
     .widget-icon {
-        font-size: 20px;
-        width: 38px;
-        height: 38px;
-        border-radius: 12px;
+        font-size: 18px;
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
         background: rgba(245, 158, 11, 0.15);
         display: flex;
         align-items: center;
@@ -180,10 +158,11 @@
         display: flex;
         flex-direction: column;
         gap: 2px;
+        min-width: 0;
     }
 
     .widget-title {
-        font-size: 15px;
+        font-size: 14px;
         font-weight: 800;
         color: var(--text-dark);
         margin: 0;
@@ -193,20 +172,25 @@
     .widget-sub {
         font-size: 11.5px;
         color: var(--text-gray);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
     .btn-open-schedule {
-        background: var(--input-bg, #0f172a);
+        background: var(--list-bg);
         border: 1px solid var(--border-color);
         color: var(--text-dark);
         font-size: 11.5px;
         font-weight: 700;
-        padding: 6px 12px;
+        padding: 7px 11px;
         border-radius: 10px;
         cursor: pointer;
         display: inline-flex;
         align-items: center;
         gap: 5px;
+        white-space: nowrap;
+        flex-shrink: 0;
         transition: all 0.2s;
     }
 
@@ -216,63 +200,12 @@
         border-color: var(--primary);
     }
 
-    /* ALL CLEAR STATE */
-    .all-clear-box {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        background: var(--input-bg, #0f172a);
-        border: 1px solid var(--border-color);
-        border-radius: 14px;
-        padding: 12px 14px;
-    }
-
-    .all-clear-icon {
-        font-size: 24px;
-        flex-shrink: 0;
-    }
-
-    .all-clear-text {
-        flex: 1;
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-    }
-
-    .all-clear-text strong {
-        font-size: 12.5px;
-        color: var(--text-dark);
-    }
-
-    .all-clear-text p {
-        font-size: 11px;
-        color: var(--text-muted);
-        margin: 0;
-    }
-
-    .btn-check-all {
-        background: transparent;
-        border: 1px solid var(--border-color);
-        color: var(--text-gray);
-        font-size: 11px;
-        font-weight: 700;
-        padding: 5px 10px;
-        border-radius: 8px;
-        cursor: pointer;
-        transition: all 0.2s;
-        flex-shrink: 0;
-    }
-
-    .btn-check-all:hover {
-        background: rgba(255, 255, 255, 0.08);
-        color: var(--text-dark);
-    }
-
     /* UPCOMING SCROLL RACK */
     .upcoming-scroll-rack {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
         gap: 10px;
+        min-width: 0;
     }
 
     @media (max-width: 600px) {

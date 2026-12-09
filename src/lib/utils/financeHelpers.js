@@ -242,28 +242,40 @@ export function getPaydayCycleInfo(paydayDate = 25, refDate = new Date()) {
 }
 
 /**
- * Format DD/MM/YYYY or YYYY-MM-DD into relative Indonesian label ('Hari ini', 'Kemarin', '7 Des').
+ * Format any date input (DD/MM/YYYY, YYYY-MM-DD, ISO, or JS Date.toString())
+ * into relative Indonesian label ('Hari ini', 'Kemarin', '09 Des 2026').
  */
 export function formatRelativeIndoDate(dateStr, refDate = new Date()) {
     if (!dateStr) return '-';
-    const s = String(dateStr).trim().split('T')[0];
+    const s = String(dateStr).trim();
     let d, m, y;
-    if (s.includes('/')) {
-        const parts = s.split('/');
-        if (parts.length === 3) {
-            if (parts[0].length === 4) {
-                [y, m, d] = parts.map(Number);
-            } else {
-                [d, m, y] = parts.map(Number);
-            }
-        }
-    } else if (s.includes('-')) {
-        const parts = s.split('-');
-        if (parts.length === 3) {
-            [y, m, d] = parts.map(Number);
+
+    const dmyMatch = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    const ymdSlashMatch = s.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/);
+    const ymdDashMatch = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s].*)?$/);
+
+    if (dmyMatch) {
+        d = parseInt(dmyMatch[1], 10);
+        m = parseInt(dmyMatch[2], 10);
+        y = parseInt(dmyMatch[3], 10);
+    } else if (ymdSlashMatch) {
+        y = parseInt(ymdSlashMatch[1], 10);
+        m = parseInt(ymdSlashMatch[2], 10);
+        d = parseInt(ymdSlashMatch[3], 10);
+    } else if (ymdDashMatch) {
+        y = parseInt(ymdDashMatch[1], 10);
+        m = parseInt(ymdDashMatch[2], 10);
+        d = parseInt(ymdDashMatch[3], 10);
+    } else {
+        const parsed = new Date(s);
+        if (!Number.isNaN(parsed.getTime())) {
+            d = parsed.getDate();
+            m = parsed.getMonth() + 1;
+            y = parsed.getFullYear();
         }
     }
-    if (!d || !m || !y) return dateStr;
+
+    if (!d || !m || !y) return '-';
 
     const target = new Date(y, m - 1, d);
     const today = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate());
@@ -272,7 +284,8 @@ export function formatRelativeIndoDate(dateStr, refDate = new Date()) {
     if (diffDays === 0) return 'Hari ini';
     if (diffDays === 1) return 'Kemarin';
     if (diffDays === -1) return 'Besok';
-    return `${d} ${INDO_MONTHS_SHORT[m] || m}`;
+    const dayPad = String(d).padStart(2, '0');
+    return `${dayPad} ${INDO_MONTHS_SHORT[m] || m} ${y}`;
 }
 
 /**

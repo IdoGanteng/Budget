@@ -392,10 +392,11 @@
     }
 
     .bh-title {
-        font-size: clamp(22px, 4vw, 30px);
+        font-size: clamp(1.3rem, 5.5vw, 1.9rem);
         font-weight: 800;
         color: var(--text-dark);
         margin: 2px 0;
+        word-break: break-word;
     }
 
     .bh-of {
@@ -596,8 +597,8 @@
 
     .pct-grid {
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: 10px;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
     }
 
     .pct-box label {

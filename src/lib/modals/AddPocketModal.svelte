@@ -240,7 +240,7 @@
                         </span>
                         <span style="font-size: 14px;">Terpilih: <b>{selectedIcon}</b></span>
                     </div>
-                    <div style="display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; background: var(--list-bg); padding: 8px; border-radius: 12px; border: 1px solid var(--border-color);">
+                    <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; background: var(--list-bg); padding: 8px; border-radius: 12px; border: 1px solid var(--border-color);">
                         {#each iconPresets as icon}
                             <button
                                 type="button"

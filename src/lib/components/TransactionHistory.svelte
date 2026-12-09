@@ -266,16 +266,8 @@
                             </div>
                             <div class="ctx-info">
                                 <strong class="ctx-desc">{trx.desc}</strong>
-                                <div class="ctx-meta-row">
-                                    <span class="ctx-time">{relTime}{trx.time ? ` • ${trx.time}` : ''}</span>
-                                    <span class="pocket-tag-badge" style="background: {pMeta.color}18; color: {pMeta.color}; border: 1px solid {pMeta.color}33;">
-                                        {pMeta.icon} {pMeta.name}
-                                    </span>
-                                    {#if Array.isArray(trx.tags) && trx.tags.length > 0}
-                                        {#each trx.tags.slice(0, 2) as tag}
-                                            <span class="tx-tag-chip">#{tag}</span>
-                                        {/each}
-                                    {/if}
+                                <div class="ctx-meta-line">
+                                    <span>{relTime} · {pMeta.name}</span>
                                 </div>
                             </div>
                         </div>
@@ -285,7 +277,8 @@
                                 type="button"
                                 on:click={() => openEditTxModal(trx)}
                                 title="Edit"
-                                class="icon-btn edit-btn"
+                                aria-label="Edit {trx.desc}"
+                                class="ctx-edit-btn"
                             >
                                 ✏️
                             </button>
@@ -442,29 +435,30 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 12px;
-        padding: 11px 12px;
-        border-radius: 15px;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: 14px;
         background: var(--list-bg);
         border: 1px solid var(--border-color);
+        min-width: 0;
     }
 
     .ctx-left {
         display: flex;
         align-items: center;
-        gap: 11px;
+        gap: 10px;
         min-width: 0;
         flex: 1;
     }
 
     .ctx-icon {
-        width: 38px;
-        height: 38px;
-        border-radius: 12px;
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 17px;
+        font-size: 16px;
         flex-shrink: 0;
     }
 
@@ -475,7 +469,7 @@
 
     .ctx-desc {
         display: block;
-        font-size: 13.5px;
+        font-size: 13px;
         font-weight: 700;
         color: var(--text-dark);
         overflow: hidden;
@@ -483,30 +477,49 @@
         white-space: nowrap;
     }
 
-    .ctx-meta-row {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        flex-wrap: wrap;
-        margin-top: 3px;
-    }
-
-    .ctx-time {
+    .ctx-meta-line {
+        margin-top: 2px;
         font-size: 11px;
         color: var(--text-gray);
         font-weight: 600;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
     .ctx-right {
         display: flex;
         align-items: center;
-        gap: 8px;
+        justify-content: flex-end;
+        gap: 6px;
         flex-shrink: 0;
+        text-align: right;
     }
 
     .ctx-amt {
-        font-size: 13.5px;
+        font-size: 13px;
         font-weight: 800;
+        white-space: nowrap;
+    }
+
+    .ctx-edit-btn {
+        width: 26px;
+        height: 26px;
+        border-radius: 8px;
+        border: 1px solid var(--border-color);
+        background: var(--card-bg-solid);
+        font-size: 12px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        opacity: 0.8;
+    }
+
+    .ctx-edit-btn:hover {
+        opacity: 1;
+        border-color: var(--primary);
     }
 
     .text-inc {
