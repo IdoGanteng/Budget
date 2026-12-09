@@ -6,6 +6,7 @@
     let actualStr = '';
     let note = '';
     let wasOpen = false;
+    let isSubmitting = false;
 
     $: pockets = $pocketsList || [];
     $: balances = $filteredData?.totals?.balances || {};
@@ -36,6 +37,7 @@
 
     async function handleSubmit(e) {
         if (e) e.preventDefault();
+        if (isSubmitting) return;
         if (!actualStr || actualStr === '-') {
             showToast('Masukkan saldo aktual saat ini.', 'warning', '⚠️');
             return;
@@ -48,8 +50,15 @@
             showToast('Nominal saldo tidak valid.', 'warning', '⚠️');
             return;
         }
-        await reconcilePocketBalance(selectedPocketId, parsed, note.trim());
-        closeReconcileModal();
+        isSubmitting = true;
+        try {
+            await reconcilePocketBalance(selectedPocketId, parsed, note.trim());
+            closeReconcileModal();
+        } catch (err) {
+            // Toast displayed by store
+        } finally {
+            isSubmitting = false;
+        }
     }
 </script>
 
@@ -123,8 +132,8 @@
 
                 <div class="modal-actions" style="margin-top: 6px;">
                     <button type="button" on:click={closeReconcileModal} class="btn-secondary" style="flex: 1; padding: 11px; border-radius: 12px;">Batal</button>
-                    <button type="submit" class="btn-primary" style="flex: 1.4; padding: 11px; border-radius: 12px; background: var(--jago-gradient); border: none; color: white; font-weight: 800;">
-                        Simpan Penyesuaian
+                    <button type="submit" disabled={isSubmitting} class="btn-primary" style="flex: 1.4; padding: 11px; border-radius: 12px; background: var(--jago-gradient); border: none; color: white; font-weight: 800;">
+                        {isSubmitting ? 'Menyimpan...' : 'Simpan Penyesuaian'}
                     </button>
                 </div>
             </form>

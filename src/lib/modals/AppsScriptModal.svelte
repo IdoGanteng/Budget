@@ -42,16 +42,16 @@
     
     if (action === "add") {
       sheet.appendRow([
-        data.id,
-        data.date,
-        data.desc,
-        data.amount,
-        data.type,
-        data.source || data.pocket || 'cash',
-        data.pocket || data.source || 'cash',
-        data.category || 'makan',
-        data.userId || '',
-        data.userName || ''
+        String(data.id || ''),
+        String(data.date || ''),
+        String(data.desc || ''),
+        Number(data.amount) || 0,
+        String(data.type || 'expense'),
+        String(data.source || data.pocket || 'cash'),
+        String(data.pocket || data.source || 'cash'),
+        String(data.category || 'makan'),
+        String(data.userId || ''),
+        String(data.userName || '')
       ]);
       return ContentService.createTextOutput(JSON.stringify({ status: "success" })).setMimeType(ContentService.MimeType.JSON);
     }

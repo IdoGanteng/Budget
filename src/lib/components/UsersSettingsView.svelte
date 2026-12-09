@@ -19,11 +19,10 @@
         exportToCSV,
         exportDatabaseJSON,
         importDatabaseJSON,
-        clearLocalCache,
         filteredData,
         formatRp,
         syncStatus,
-        offlineQueue,
+        isSyncingSheet,
         paydayDate,
         savePaydayDate
     } from '../stores/financeStore.js';
@@ -39,7 +38,6 @@
         setPalette,
         privacyMode,
         togglePrivacy,
-        openOfflineDrawer,
         openCsvImportModal
     } from '../stores/uiStore.js';
 
@@ -110,10 +108,10 @@
         }
     }
 
-    function handleSaveGoldPrice() {
+    async function handleSaveGoldPrice() {
         const raw = manualGoldPrice.replace(/\./g, '');
         if (raw && !isNaN(raw)) {
-            saveGoldPrice(parseFloat(raw));
+            await saveGoldPrice(parseFloat(raw)).catch(() => {});
         }
     }
 
@@ -125,17 +123,8 @@
     let localGoogleClientId = '';
     $: localGoogleClientId = $googleClientId || '';
 
-    function handleClearCacheConfirm() {
-        showConfirmModal({
-            icon: '⚠️',
-            title: 'Bersihkan Cache Lokal',
-            desc: 'Tindakan ini hanya membersihkan cache snapshot lokal browser. Data di Spreadsheet tetap aman.',
-            confirmText: 'Bersihkan',
-            isDanger: true,
-            onConfirm: () => {
-                clearLocalCache();
-            }
-        });
+    function handleRefreshCloudConfirm() {
+        syncTransactionsFromSheet(true);
     }
 
     function handleSaveClientIdSubmit(e) {
@@ -289,17 +278,17 @@
                     </button>
                 </div>
                 <div class="db-badge-wrap flex items-center gap-2">
-                    {#if $syncStatus.statusClass === 'online'}
-                        <span class="badge-subtle badge-success">
-                            ● {sheetUrl ? 'Spreadsheet Pribadi Terhubung' : 'Template Standar Terhubung'}
-                        </span>
-                    {:else if $syncStatus.statusClass === 'syncing'}
+                    {#if $isSyncingSheet || $syncStatus.statusClass === 'syncing'}
                         <span class="badge-subtle badge-info">
                             🔄 {$syncStatus.text}
                         </span>
-                    {:else if $syncStatus.statusClass === 'pending'}
-                        <button type="button" class="badge-subtle badge-warning cursor-pointer" on:click={openOfflineDrawer} title="Lihat item antrean">
-                            🟡 {$syncStatus.text}
+                    {:else if $syncStatus.statusClass === 'online'}
+                        <span class="badge-subtle badge-success">
+                            ● {sheetUrl ? 'Spreadsheet Pribadi Terhubung' : 'Template Standar Terhubung'}
+                        </span>
+                    {:else if $syncStatus.statusClass === 'error'}
+                        <button type="button" class="badge-subtle badge-warning cursor-pointer" on:click={() => syncTransactionsFromSheet(true)} title="Klik untuk coba lagi">
+                            ⚠️ {$syncStatus.text}
                         </button>
                     {:else}
                         <span class="badge-subtle badge-neutral">
@@ -313,7 +302,7 @@
             {#if showDbInfo}
                 <div class="info-accordion-box" transition:slide={{ duration: 200 }}>
                     <p>
-                        Setiap akun dapat memiliki database Google Spreadsheet pribadi. Masukkan URL Web App Apps Script Anda agar riwayat keuangan otomatis tersimpan di Spreadsheet pribadi Anda saat online.
+                        Seluruh data keuangan Anda (transaksi, dompet, budget, dan tagihan) tersimpan langsung di Google Spreadsheet sebagai sumber kebenaran tunggal agar desktop dan mobile selalu sinkron.
                     </p>
                 </div>
             {/if}
@@ -326,13 +315,10 @@
                         <div class="db-meta">
                             <span class="db-title">Spreadsheet Database</span>
                             <span class="db-url-text truncate" title={sheetUrl || 'Template Standar'}>
-                                {sheetUrl ? sheetUrl : 'Penyimpanan Cloud Standar (Aktif)'}
+                                {sheetUrl ? sheetUrl : 'Google Spreadsheet Cloud (Single Source of Truth)'}
                             </span>
                             <span class="db-sync-detail text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                                 Status: <strong class="text-slate-700 dark:text-slate-300">{$syncStatus.text}</strong>
-                                {#if $offlineQueue.length > 0}
-                                    • <button type="button" class="text-amber-500 underline font-semibold cursor-pointer" on:click={openOfflineDrawer}>{$offlineQueue.length} antrean tertunda</button>
-                                {/if}
                             </span>
                         </div>
                     </div>
@@ -564,10 +550,11 @@
 
                     <button
                         type="button"
-                        on:click={handleClearCacheConfirm}
-                        class="action-btn action-btn-danger"
+                        on:click={handleRefreshCloudConfirm}
+                        disabled={$isSyncingSheet}
+                        class="action-btn action-btn-secondary"
                     >
-                        🗑️ Bersihkan Cache Snapshot Lokal
+                        🔄 {$isSyncingSheet ? 'Menyinkronkan...' : 'Muat Ulang dari Google Spreadsheet'}
                     </button>
                 </div>
             </div>
@@ -652,7 +639,7 @@
                         <button
                             type="button"
                             class="theme-toggle-pill"
-                            on:click={() => savePaydayDate(draftPayday)}
+                            on:click={() => savePaydayDate(draftPayday).catch(() => {})}
                         >
                             Simpan
                         </button>
@@ -1233,15 +1220,6 @@
     }
     .action-btn-dashed:hover {
         background: rgba(59, 130, 246, 0.08);
-    }
-
-    .action-btn-danger {
-        background: rgba(244, 63, 94, 0.1);
-        border: 1px solid rgba(244, 63, 94, 0.25);
-        color: #f43f5e;
-    }
-    .action-btn-danger:hover {
-        background: rgba(244, 63, 94, 0.18);
     }
 
     .db-card-footer {

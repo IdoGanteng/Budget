@@ -1,6 +1,13 @@
 import { writable, derived, get } from 'svelte/store';
 import { activeUser } from './authStore.js';
-import { addTransaction, getPocketMeta, formatRp } from './financeStore.js';
+import {
+    addTransaction,
+    getPocketMeta,
+    formatRp,
+    cloudRecurringData,
+    saveCloudConfig,
+    SYS_RECURRING_ID
+} from './financeStore.js';
 import { showToast } from './uiStore.js';
 import confetti from 'canvas-confetti';
 
@@ -95,146 +102,22 @@ export const DEFAULT_RECURRING_TRANSACTIONS = [
     }
 ];
 
-export const ARK_RECURRING_INIT_KEY = 'ark_recurring_initialized';
-export const ARK_DELETED_RECURRING_KEY = 'ark_deleted_recurring_ids';
+export const recurringList = writable([]);
 
-/**
- * Mengambil daftar ID tagihan yang telah dihapus permanen oleh pengguna
- * @returns {string[]}
- */
-export function getDeletedRecurringIds() {
-    if (typeof localStorage === 'undefined') return [];
-    try {
-        const raw = localStorage.getItem(ARK_DELETED_RECURRING_KEY);
-        if (raw) {
-            const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed)) return parsed.map(String);
-        }
-    } catch (e) {
-        console.warn('Error reading deleted recurring ids:', e);
+// Sync recurringList whenever Google Spreadsheet finishes loading __sys_recurring__
+cloudRecurringData.subscribe((data) => {
+    if (Array.isArray(data)) {
+        recurringList.set(data.filter(item => item && item.id));
     }
-    return [];
-}
+});
 
-/**
- * Menandai ID tagihan ke blacklist/tombstone agar tidak pernah dimunculkan kembali
- * @param {string} id
- */
-export function markRecurringAsDeleted(id) {
-    if (!id || typeof localStorage === 'undefined') return;
-    try {
-        const stringId = String(id);
-        const deletedIds = getDeletedRecurringIds();
-        if (!deletedIds.includes(stringId)) {
-            deletedIds.push(stringId);
-            localStorage.setItem(ARK_DELETED_RECURRING_KEY, JSON.stringify(deletedIds));
-        }
-
-        // Sapu bersih ID ini dari semua key penyimpanan lokal
-        const keysToClean = new Set(['app_recurring_default']);
-        for (let i = 0; i < localStorage.length; i++) {
-            const k = localStorage.key(i);
-            if (k && k.startsWith('app_recurring_')) {
-                keysToClean.add(k);
-            }
-        }
-        for (const k of keysToClean) {
-            const raw = localStorage.getItem(k);
-            if (raw) {
-                try {
-                    const parsed = JSON.parse(raw);
-                    if (Array.isArray(parsed)) {
-                        const cleaned = parsed.filter(item => item && String(item.id) !== stringId);
-                        localStorage.setItem(k, JSON.stringify(cleaned));
-                    }
-                } catch (e) {}
-            }
-        }
-    } catch (e) {
-        console.error('Error in markRecurringAsDeleted:', e);
-    }
-}
-
-export function getRecurringStorageKey() {
-    const u = get(activeUser);
-    return u ? `app_recurring_${u.id}` : 'app_recurring_default';
-}
-
-export function loadRecurringFromLocal() {
-    const deletedIds = getDeletedRecurringIds();
-
-    if (typeof localStorage === 'undefined') {
-        return DEFAULT_RECURRING_TRANSACTIONS.filter(b => !deletedIds.includes(String(b.id)));
-    }
-
-    try {
-        const key = getRecurringStorageKey();
-        const hasSpecificKey = localStorage.getItem(key) !== null;
-        const hasDefaultKey = localStorage.getItem('app_recurring_default') !== null;
-        const isInitialized = localStorage.getItem(ARK_RECURRING_INIT_KEY) === 'true';
-
-        // Jika sudah pernah diinisialisasi atau sudah ada data tersimpan di localStorage (meskipun isinya []):
-        // JANGAN PERNAH fallback ke DEFAULT_RECURRING_TRANSACTIONS!
-        if (hasSpecificKey || hasDefaultKey || isInitialized) {
-            const raw = localStorage.getItem(key) || localStorage.getItem('app_recurring_default');
-            if (raw !== null && raw !== undefined) {
-                try {
-                    const parsed = JSON.parse(raw);
-                    if (Array.isArray(parsed)) {
-                        // Selalu filter keluar item yang ada di daftar deletedIds
-                        return parsed.filter(item => item && item.id && !deletedIds.includes(String(item.id)));
-                    }
-                } catch (e) {
-                    console.warn('Error parsing recurring JSON:', e);
-                }
-            }
-            // Jika null atau parsing gagal tapi sudah berstatus diinisialisasi, kembalikan array kosong []
-            return [];
-        }
-
-        // Inisialisasi perdana saat pertama kali aplikasi dijalankan (belum ada flag & belum ada key)
-        localStorage.setItem(ARK_RECURRING_INIT_KEY, 'true');
-        const initial = DEFAULT_RECURRING_TRANSACTIONS.filter(item => !deletedIds.includes(String(item.id)));
-        const jsonStr = JSON.stringify(initial);
-        localStorage.setItem(key, jsonStr);
-        localStorage.setItem('app_recurring_default', jsonStr);
-        const u = get(activeUser);
-        if (u && u.id) {
-            localStorage.setItem(`app_recurring_${u.id}`, jsonStr);
-        }
-        return initial;
-    } catch (e) {
-        console.error('Error loadRecurringFromLocal:', e);
-        return [];
-    }
-}
-
-export const recurringList = writable(loadRecurringFromLocal());
-
-export function saveRecurring(list) {
-    const deletedIds = getDeletedRecurringIds();
+export async function saveRecurring(list) {
     const safeList = Array.isArray(list) ? list : [];
-    // Pastikan tidak ada item yang ada di deletedIds
-    const cleanList = safeList.filter(item => item && item.id && !deletedIds.includes(String(item.id)));
-
+    const cleanList = safeList.filter(item => item && item.id);
+    await saveCloudConfig(SYS_RECURRING_ID, 'recurring', cleanList);
     recurringList.set(cleanList);
-
-    if (typeof localStorage !== 'undefined') {
-        try {
-            const key = getRecurringStorageKey();
-            const jsonStr = JSON.stringify(cleanList);
-            localStorage.setItem(ARK_RECURRING_INIT_KEY, 'true');
-            localStorage.setItem(key, jsonStr);
-            localStorage.setItem('app_recurring_default', jsonStr);
-
-            const u = get(activeUser);
-            if (u && u.id) {
-                localStorage.setItem(`app_recurring_${u.id}`, jsonStr);
-            }
-        } catch (e) {
-            console.error('Failed to save recurring transactions to localStorage:', e);
-        }
-    }
+    cloudRecurringData.set(cleanList);
+    return cleanList;
 }
 
 /**
@@ -364,16 +247,11 @@ export async function executeRecurringTransaction(bill) {
         });
 
         // Tandai periode eksekusi agar tidak tercatat ganda di bulan ini
-        recurringList.update(list => {
-            const updated = list.map(item => {
-                if (item.id === bill.id) {
-                    return { ...item, lastExecutedPeriod: currentPeriodKey };
-                }
-                return item;
-            });
-            saveRecurring(updated);
-            return updated;
-        });
+        const currentList = get(recurringList) || [];
+        const updated = currentList.map(item =>
+            item.id === bill.id ? { ...item, lastExecutedPeriod: currentPeriodKey } : item
+        );
+        await saveRecurring(updated);
 
         try {
             confetti({ particleCount: 60, spread: 60, origin: { y: 0.6 } });
@@ -389,9 +267,9 @@ export async function executeRecurringTransaction(bill) {
 }
 
 /**
- * Tambah aturan tagihan rutin baru
+ * Tambah aturan tagihan rutin baru ke Google Spreadsheet
  */
-export function addRecurringRule(data) {
+export async function addRecurringRule(data) {
     const active = get(activeUser);
     const newRule = {
         id: 'rec_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 6),
@@ -409,93 +287,44 @@ export function addRecurringRule(data) {
         createdAt: Date.now()
     };
 
-    recurringList.update(list => {
-        const updated = [...list, newRule];
-        saveRecurring(updated);
-        return updated;
-    });
+    const currentList = get(recurringList) || [];
+    await saveRecurring([...currentList, newRule]);
 
     try {
         confetti({ particleCount: 50, spread: 60, origin: { y: 0.6 } });
     } catch (e) {}
-    showToast(`Jadwal tagihan <b>"${newRule.title}"</b> berhasil ditambahkan!`, 'success', '📅');
+    showToast(`Jadwal tagihan <b>"${newRule.title}"</b> tersimpan di Google Spreadsheet!`, 'success', '📅');
     return newRule;
 }
 
 /**
- * Update aturan tagihan rutin
+ * Update aturan tagihan rutin di Google Spreadsheet
  */
-export function updateRecurringRule(id, updatedFields) {
-    recurringList.update(list => {
-        const updated = list.map(item => {
-            if (item.id === id) {
-                return { ...item, ...updatedFields };
-            }
-            return item;
-        });
-        saveRecurring(updated);
-        return updated;
-    });
-    showToast('Jadwal tagihan berhasil diperbarui.', 'success', '✏️');
+export async function updateRecurringRule(id, updatedFields) {
+    const currentList = get(recurringList) || [];
+    const updated = currentList.map(item => (item.id === id ? { ...item, ...updatedFields } : item));
+    await saveRecurring(updated);
+    showToast('Jadwal tagihan berhasil diperbarui di Google Spreadsheet.', 'success', '✏️');
 }
 
 /**
- * Hapus aturan tagihan rutin secara instan dan sinkron
+ * Hapus aturan tagihan rutin dari Google Spreadsheet
  * @param {string} id
  */
-export function deleteRecurringRule(id) {
+export async function deleteRecurringRule(id) {
     if (!id) return;
     const stringId = String(id);
-
-    // 1. Dapatkan info tagihan untuk notifikasi toast
     const currentList = get(recurringList) || [];
     const targetItem = currentList.find(item => item && String(item.id) === stringId);
     const itemTitle = targetItem ? targetItem.title : 'Tagihan';
-
-    // 2. Tandai ke blacklist permanen (ark_deleted_recurring_ids) & bersihkan storage
-    markRecurringAsDeleted(stringId);
-
-    // 3. Filter keluar item dari state
     const updated = currentList.filter(item => item && String(item.id) !== stringId);
 
-    // 4. Langsung simpan array terbaru ke localStorage secara sinkron
-    saveRecurring(updated);
+    await saveRecurring(updated);
+    showToast(`Jadwal tagihan <b>"${itemTitle}"</b> telah dihapus dari Google Spreadsheet.`, 'info', '🗑️');
 
-    // Pastikan langsung tersimpan di key aktif
-    if (typeof localStorage !== 'undefined') {
-        try {
-            const key = getRecurringStorageKey();
-            const jsonStr = JSON.stringify(updated);
-            localStorage.setItem(key, jsonStr);
-            localStorage.setItem('app_recurring_default', jsonStr);
-            localStorage.setItem(ARK_RECURRING_INIT_KEY, 'true');
-            const u = get(activeUser);
-            if (u && u.id) {
-                localStorage.setItem(`app_recurring_${u.id}`, jsonStr);
-            }
-        } catch (e) {}
-    }
-
-    // 5. Beri notifikasi toast penghapusan instan
-    showToast(`Jadwal tagihan <b>"${itemTitle}"</b> telah dihapus.`, 'info', '🗑️');
-
-    // 6. Dispatch event custom agar seluruh listener segera sinkron
     if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('recurring-bills-updated', {
             detail: { deletedId: stringId, remaining: updated.length }
         }));
     }
-}
-
-// Listener pergantian profil pengguna, login & update event
-if (typeof window !== 'undefined') {
-    window.addEventListener('active-user-changed', () => {
-        recurringList.set(loadRecurringFromLocal());
-    });
-    window.addEventListener('app-logged-in', () => {
-        recurringList.set(loadRecurringFromLocal());
-    });
-    window.addEventListener('recurring-bills-updated', () => {
-        recurringList.set(loadRecurringFromLocal());
-    });
 }

@@ -21,6 +21,7 @@
     $: activeMonthKey = summary.activeMonthKey;
 
     let showSetupWizard = false;
+    let isSavingBudget = false;
     let planMode = $budgetPlan?.mode || '50_30_20';
     let incomeBaseStr = new Intl.NumberFormat('id-ID').format($budgetPlan?.monthlyIncomeBase || 10000000);
     let needsPct = $budgetPlan?.needsPct ?? 50;
@@ -70,7 +71,8 @@
         incomeBaseStr = raw ? new Intl.NumberFormat('id-ID').format(raw) : '';
     }
 
-    function applyPillarPreset() {
+    async function applyPillarPreset() {
+        if (isSavingBudget) return;
         const income = toSafeInt(incomeBaseStr.replace(/\./g, ''));
         if (income <= 0) {
             showToast('Masukkan estimasi pemasukan bulanan yang valid.', 'warning', '⚠️');
@@ -90,32 +92,39 @@
         const wantsRp = Math.round((income * wPct) / 100);
         const savingsRp = Math.round((income * sPct) / 100);
 
-        saveBudgetPlan({
-            mode: planMode,
-            monthlyIncomeBase: income,
-            needsPct: nPct,
-            wantsPct: wPct,
-            savingsPct: sPct,
-            needsRp,
-            wantsRp,
-            savingsRp
-        });
+        isSavingBudget = true;
+        try {
+            await saveBudgetPlan({
+                mode: planMode,
+                monthlyIncomeBase: income,
+                needsPct: nPct,
+                wantsPct: wPct,
+                savingsPct: sPct,
+                needsRp,
+                wantsRp,
+                savingsRp
+            });
 
-        // Distribute Needs across makan (45%), tagihan (25%), transport (20%), kesehatan (10%)
-        // Distribute Wants across belanja (50%), hiburan (25%), lainnya (25%)
-        const autoMap = {
-            makan: Math.round((needsRp * 0.45) / 1000) * 1000,
-            tagihan: Math.round((needsRp * 0.25) / 1000) * 1000,
-            transport: Math.round((needsRp * 0.20) / 1000) * 1000,
-            kesehatan: Math.round((needsRp * 0.10) / 1000) * 1000,
-            belanja: Math.round((wantsRp * 0.50) / 1000) * 1000,
-            hiburan: Math.round((wantsRp * 0.25) / 1000) * 1000,
-            lainnya: Math.round((wantsRp * 0.25) / 1000) * 1000
-        };
+            // Distribute Needs across makan (45%), tagihan (25%), transport (20%), kesehatan (10%)
+            // Distribute Wants across belanja (50%), hiburan (25%), lainnya (25%)
+            const autoMap = {
+                makan: Math.round((needsRp * 0.45) / 1000) * 1000,
+                tagihan: Math.round((needsRp * 0.25) / 1000) * 1000,
+                transport: Math.round((needsRp * 0.20) / 1000) * 1000,
+                kesehatan: Math.round((needsRp * 0.10) / 1000) * 1000,
+                belanja: Math.round((wantsRp * 0.50) / 1000) * 1000,
+                hiburan: Math.round((wantsRp * 0.25) / 1000) * 1000,
+                lainnya: Math.round((wantsRp * 0.25) / 1000) * 1000
+            };
 
-        const targetMonth = $selectedMonth !== 'all' ? $selectedMonth : activeMonthKey;
-        updateMonthlyBudgets(autoMap, targetMonth);
-        showSetupWizard = false;
+            const targetMonth = $selectedMonth !== 'all' ? $selectedMonth : activeMonthKey;
+            await updateMonthlyBudgets(autoMap, targetMonth);
+            showSetupWizard = false;
+        } catch (err) {
+            // Error toast handled in store
+        } finally {
+            isSavingBudget = false;
+        }
     }
 
     function handleLimitEdit(catKey, rawVal) {
@@ -123,14 +132,42 @@
         draftLimits = { ...draftLimits, [catKey]: clean };
     }
 
-    function saveManualCategoryLimits() {
-        const targetMonth = $selectedMonth !== 'all' ? $selectedMonth : activeMonthKey;
-        updateMonthlyBudgets(draftLimits, targetMonth);
+    async function saveManualCategoryLimits() {
+        if (isSavingBudget) return;
+        isSavingBudget = true;
+        try {
+            const targetMonth = $selectedMonth !== 'all' ? $selectedMonth : activeMonthKey;
+            await updateMonthlyBudgets(draftLimits, targetMonth);
+        } catch (err) {
+            // Error toast handled in store
+        } finally {
+            isSavingBudget = false;
+        }
     }
 
-    function handleCopyPrevious() {
-        const targetMonth = $selectedMonth !== 'all' ? $selectedMonth : activeMonthKey;
-        copyPreviousMonthBudget(targetMonth);
+    async function handleCopyPrevious() {
+        if (isSavingBudget) return;
+        isSavingBudget = true;
+        try {
+            const targetMonth = $selectedMonth !== 'all' ? $selectedMonth : activeMonthKey;
+            await copyPreviousMonthBudget(targetMonth);
+        } catch (err) {
+            // Error toast handled in store
+        } finally {
+            isSavingBudget = false;
+        }
+    }
+
+    async function handleResetBudgets() {
+        if (isSavingBudget) return;
+        isSavingBudget = true;
+        try {
+            await resetCategoryBudgets($selectedMonth !== 'all' ? $selectedMonth : activeMonthKey);
+        } catch (err) {
+            // Error toast handled in store
+        } finally {
+            isSavingBudget = false;
+        }
     }
 </script>
 
@@ -244,11 +281,11 @@
             {/if}
 
             <div class="wizard-footer">
-                <button type="button" class="bh-btn" on:click={() => resetCategoryBudgets($selectedMonth !== 'all' ? $selectedMonth : activeMonthKey)}>
+                <button type="button" class="bh-btn" disabled={isSavingBudget} on:click={handleResetBudgets}>
                     🔄 Reset Standar
                 </button>
-                <button type="button" class="bh-btn primary" on:click={applyPillarPreset}>
-                    Terapkan Alokasi ke Kategori ✓
+                <button type="button" class="bh-btn primary" disabled={isSavingBudget} on:click={applyPillarPreset}>
+                    {isSavingBudget ? 'Menyimpan...' : 'Terapkan Alokasi ke Kategori ✓'}
                 </button>
             </div>
         </div>
@@ -295,8 +332,8 @@
                 <h3>Alokasi &amp; Realisasi per Kategori</h3>
                 <p>Sesuaikan nominal Rupiah per kategori lalu simpan untuk periode ini.</p>
             </div>
-            <button type="button" class="bh-btn primary" on:click={saveManualCategoryLimits}>
-                💾 Simpan Perubahan
+            <button type="button" class="bh-btn primary" disabled={isSavingBudget} on:click={saveManualCategoryLimits}>
+                {isSavingBudget ? '⏳ Menyimpan...' : '💾 Simpan Perubahan'}
             </button>
         </div>
 

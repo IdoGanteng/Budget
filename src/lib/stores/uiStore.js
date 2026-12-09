@@ -86,17 +86,10 @@ export function togglePalette() {
     });
 }
 
-// Desktop collapsible sidebar state
-const initialSidebarCollapsed = typeof localStorage !== 'undefined' && localStorage.getItem('ark_sidebar_collapsed') === 'true';
-export const sidebarCollapsed = writable(initialSidebarCollapsed);
+// Desktop collapsible sidebar state (in-memory UI preference)
+export const sidebarCollapsed = writable(false);
 export function toggleSidebar() {
-    sidebarCollapsed.update((v) => {
-        const next = !v;
-        if (typeof localStorage !== 'undefined') {
-            localStorage.setItem('ark_sidebar_collapsed', next ? 'true' : 'false');
-        }
-        return next;
-    });
+    sidebarCollapsed.update((v) => !v);
 }
 
 // Active Tab ('home' | 'pockets' | 'budget' | 'report' | 'analytics' | 'users')
@@ -105,23 +98,11 @@ export const activeTab = writable('home');
 // Sub-tab inside Laporan ('overview' | 'calendar' | 'advisor' | 'statement')
 export const reportSubTab = writable('overview');
 
-// Hero Balance View ('sisa' | 'wealth')
-const initialHeroView = (typeof localStorage !== 'undefined' && localStorage.getItem('hero_balance_view')) || 'sisa';
-export const heroView = writable(initialHeroView);
-heroView.subscribe((val) => {
-    if (typeof localStorage !== 'undefined') {
-        localStorage.setItem('hero_balance_view', val);
-    }
-});
+// Hero Balance View ('sisa' | 'wealth') — in-memory UI state
+export const heroView = writable('sisa');
 
-// Sisa Kas Filter Scope ('cash' | 'all')
-const initialSisaScope = (typeof localStorage !== 'undefined' && localStorage.getItem('sisa_scope')) || 'cash';
-export const sisaScope = writable(initialSisaScope);
-sisaScope.subscribe((val) => {
-    if (typeof localStorage !== 'undefined') {
-        localStorage.setItem('sisa_scope', val);
-    }
-});
+// Sisa Kas Filter Scope ('cash' | 'all') — in-memory UI state
+export const sisaScope = writable('cash');
 
 // Privacy Mode (mask all balances with Rp ••••••)
 const initialPrivacy = typeof localStorage !== 'undefined' && localStorage.getItem('balance_privacy') === 'true';
@@ -250,16 +231,6 @@ export function closeAddPocketModal() {
 }
 
 export const isGoalsModalOpen = writable(false);
-
-// Offline Queue Drawer Store
-export const isOfflineDrawerOpen = writable(false);
-export function openOfflineDrawer() {
-    isOfflineDrawerOpen.set(true);
-}
-export function closeOfflineDrawer() {
-    isOfflineDrawerOpen.set(false);
-}
-
 export const isEditTxModalOpen = writable(false);
 export const editingTx = writable(null);
 

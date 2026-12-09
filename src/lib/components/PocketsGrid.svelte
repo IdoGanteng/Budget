@@ -64,7 +64,7 @@
             confirmText: 'Ya, Hapus',
             isDanger: true,
             onConfirm: () => {
-                deleteCustomPocket(p.id);
+                deleteCustomPocket(p.id).catch(() => {});
             }
         });
     }

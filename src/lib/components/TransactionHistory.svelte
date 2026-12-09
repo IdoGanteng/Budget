@@ -9,7 +9,8 @@
         formatRp,
         deleteTransaction,
         exportToCSV,
-        clearLocalCache,
+        syncTransactionsFromSheet,
+        isSyncingSheet,
         getPocketMeta,
         CATEGORIES
     } from '../stores/financeStore.js';
@@ -46,20 +47,7 @@
             confirmText: 'Ya, Hapus',
             isDanger: true,
             onConfirm: () => {
-                deleteTransaction(trx.id);
-            }
-        });
-    }
-
-    function handleClearCache() {
-        showConfirmModal({
-            icon: '⚠️',
-            title: 'Bersihkan Cache Lokal',
-            desc: 'Tindakan ini hanya membersihkan cache snapshot lokal browser. Data transaksi di Google Spreadsheet tetap aman.',
-            confirmText: 'Bersihkan',
-            isDanger: true,
-            onConfirm: () => {
-                clearLocalCache();
+                deleteTransaction(trx.id).catch(() => {});
             }
         });
     }
@@ -353,8 +341,8 @@
         </div>
 
         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-            <button type="button" on:click={handleClearCache} class="btn-danger" style="padding: 10px; border-radius: 12px; font-size: 12px; flex: 1; min-width: 120px;">
-                Bersihkan Cache
+            <button type="button" on:click={() => syncTransactionsFromSheet(true)} disabled={$isSyncingSheet} class="btn-secondary" style="padding: 10px; border-radius: 12px; font-size: 12px; flex: 1; min-width: 120px;">
+                {$isSyncingSheet ? '⏳ Menyinkronkan...' : '🔄 Refresh Spreadsheet'}
             </button>
             <button type="button" on:click={exportToCSV} class="btn-primary" style="padding: 10px; border-radius: 12px; font-size: 12px; flex: 1; min-width: 120px; background: var(--jago-gradient); border: none; color: white;">
                 📥 Export CSV

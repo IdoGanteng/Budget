@@ -235,7 +235,7 @@
             </form>
 
             <div style="font-size: 11.5px; color: var(--text-gray); line-height: 1.4; text-align: center; margin-top: 4px;">
-                🛡️ Data Anda disimpan terenkripsi secara lokal &amp; mandiri di browser Anda.
+                ☁️ Data keuangan tersinkronisasi langsung dengan Google Spreadsheet Anda.
             </div>
         </div>
     </div>

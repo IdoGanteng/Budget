@@ -77,16 +77,11 @@ function getInitialAuthState() {
     const isLogged = (typeof localStorage !== 'undefined' && localStorage.getItem('isLoggedIn') === 'true') ||
                      (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isLoggedIn') === 'true');
     const provider = (typeof localStorage !== 'undefined' && localStorage.getItem('authProvider')) || 'vault';
-    let sessionKey = (typeof localStorage !== 'undefined' && localStorage.getItem('appEncryptionKey')) ||
-                     (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('appEncryptionKey')) || '';
-    if (isLogged && !sessionKey) {
-        sessionKey = DEFAULT_ENCRYPTION_KEY;
-    }
 
     return {
         isLoggedIn: isLogged,
         authProvider: provider,
-        currentSessionKey: sessionKey
+        currentSessionKey: ''
     };
 }
 
@@ -186,20 +181,18 @@ export function handleVaultLogin(username, password) {
         localStorage.setItem('isLoggedIn', 'true');
         localStorage.setItem('authProvider', 'vault');
         localStorage.setItem('appUsername', effectiveName);
-        localStorage.setItem('appEncryptionKey', p);
         localStorage.setItem('app_active_user_id', effectiveUser.id);
         localStorage.setItem('lastActivityTime', nowStr);
 
         sessionStorage.setItem('isLoggedIn', 'true');
         sessionStorage.setItem('authProvider', 'vault');
         sessionStorage.setItem('appUsername', effectiveName);
-        sessionStorage.setItem('appEncryptionKey', p);
         sessionStorage.setItem('lastActivityTime', nowStr);
 
         activeUser.set(effectiveUser);
         isLoggedIn.set(true);
         authProvider.set('vault');
-        currentSessionKey.set(p);
+        currentSessionKey.set('');
 
         resetIdleTimer();
         try {
@@ -231,19 +224,17 @@ export function handleQuickLogin(user) {
     localStorage.setItem('authProvider', 'quick');
     localStorage.setItem('appUsername', user.name);
     localStorage.setItem('appUserEmail', user.email || '');
-    localStorage.setItem('appEncryptionKey', user.id);
     localStorage.setItem('app_active_user_id', user.id);
     localStorage.setItem('lastActivityTime', nowStr);
 
     sessionStorage.setItem('isLoggedIn', 'true');
     sessionStorage.setItem('authProvider', 'quick');
     sessionStorage.setItem('appUsername', user.name);
-    sessionStorage.setItem('appEncryptionKey', user.id);
 
     activeUser.set(user);
     isLoggedIn.set(true);
     authProvider.set('quick');
-    currentSessionKey.set(user.id);
+    currentSessionKey.set('');
 
     try {
         confetti({ particleCount: 90, spread: 60, origin: { y: 0.6 } });
@@ -300,7 +291,6 @@ export function executeGoogleLoginSuccess(googleUser) {
     localStorage.setItem('appUsername', name);
     localStorage.setItem('appUserEmail', email);
     localStorage.setItem('appUserAvatar', picture);
-    localStorage.setItem('appEncryptionKey', sub);
     localStorage.setItem('lastActivityTime', nowStr);
 
     sessionStorage.setItem('isLoggedIn', 'true');
@@ -308,12 +298,11 @@ export function executeGoogleLoginSuccess(googleUser) {
     sessionStorage.setItem('appUsername', name);
     sessionStorage.setItem('appUserEmail', email);
     sessionStorage.setItem('appUserAvatar', picture);
-    sessionStorage.setItem('appEncryptionKey', sub);
     sessionStorage.setItem('lastActivityTime', nowStr);
 
     isLoggedIn.set(true);
     authProvider.set('google');
-    currentSessionKey.set(sub);
+    currentSessionKey.set('');
 
     const list = get(usersList);
     let existing = list.find(u => (email && u.email === email) || u.name === name);
@@ -352,7 +341,6 @@ export function executeGoogleLoginSuccess(googleUser) {
 export function handleLogout() {
     localStorage.removeItem('isLoggedIn');
     localStorage.removeItem('authProvider');
-    localStorage.removeItem('appEncryptionKey');
     localStorage.removeItem('appUsername');
     localStorage.removeItem('appUserEmail');
     localStorage.removeItem('appUserAvatar');

@@ -30,6 +30,7 @@
     let notes = '';
     let tagsStr = '';
     let wasOpen = false;
+    let isSubmitting = false;
 
     const expenseCats = ['makan', 'transport', 'belanja', 'tagihan', 'hiburan', 'kesehatan', 'lainnya'];
     const incomeCats = ['gaji', 'investasi', 'lainnya'];
@@ -102,6 +103,7 @@
 
     async function handleSubmit(e) {
         if (e) e.preventDefault();
+        if (isSubmitting) return;
         const amt = evalResult.valid ? evalResult.value : 0;
         if (!amt || amt <= 0) {
             showToast('Nominal tidak valid atau masih 0. Coba angka atau ekspresi seperti 15000+12500.', 'warning', '⚠️');
@@ -113,31 +115,45 @@
                 showToast('Dompet sumber dan tujuan tidak boleh sama.', 'warning', '⚠️');
                 return;
             }
-            const fee = adminFeeStr ? parseInt(adminFeeStr.replace(/\./g, ''), 10) : 0;
-            await transferPockets(selectedPocket, transferToPocket, amt, desc.trim(), fee, txDate);
-            closeAddTxModal();
+            isSubmitting = true;
+            try {
+                const fee = adminFeeStr ? parseInt(adminFeeStr.replace(/\./g, ''), 10) : 0;
+                await transferPockets(selectedPocket, transferToPocket, amt, desc.trim(), fee, txDate);
+                closeAddTxModal();
+            } catch (err) {
+                // Toast displayed by store
+            } finally {
+                isSubmitting = false;
+            }
             return;
         }
 
         const cleanDesc = desc.trim() || (CATEGORIES[selectedCategory]?.name || 'Transaksi');
         const chosenUser = ($usersList && $usersList.find(u => u.id === selectedUserId)) || $activeUser;
 
-        await addTransaction({
-            desc: cleanDesc,
-            type: activeDrawerTab,
-            amount: amt,
-            pocket: selectedPocket,
-            source: selectedPocket,
-            category: selectedCategory,
-            subCategory: selectedSubCategory,
-            date: txDate,
-            time: txTime,
-            notes,
-            tags: normalizeTags(tagsStr),
-            userId: chosenUser ? chosenUser.id : 'user_rebel',
-            userName: chosenUser ? chosenUser.name : 'Rebel'
-        });
-        closeAddTxModal();
+        isSubmitting = true;
+        try {
+            await addTransaction({
+                desc: cleanDesc,
+                type: activeDrawerTab,
+                amount: amt,
+                pocket: selectedPocket,
+                source: selectedPocket,
+                category: selectedCategory,
+                subCategory: selectedSubCategory,
+                date: txDate,
+                time: txTime,
+                notes,
+                tags: normalizeTags(tagsStr),
+                userId: chosenUser ? chosenUser.id : 'user_rebel',
+                userName: chosenUser ? chosenUser.name : 'Rebel'
+            });
+            closeAddTxModal();
+        } catch (err) {
+            // Toast displayed by store
+        } finally {
+            isSubmitting = false;
+        }
     }
 
     function switchToReceiptScanner() {
@@ -324,8 +340,12 @@
                     </div>
                 {/if}
 
-                <button type="submit" class="drawer-submit-btn">
-                    {activeDrawerTab === 'transfer' ? 'Kirim Transfer ⇄' : activeDrawerTab === 'income' ? 'Simpan Pemasukan ✓' : 'Simpan Pengeluaran ✓'}
+                <button type="submit" class="drawer-submit-btn" disabled={isSubmitting}>
+                    {#if isSubmitting}
+                        ⏳ Menyimpan ke Spreadsheet...
+                    {:else}
+                        {activeDrawerTab === 'transfer' ? 'Kirim Transfer ⇄' : activeDrawerTab === 'income' ? 'Simpan Pemasukan ✓' : 'Simpan Pengeluaran ✓'}
+                    {/if}
                 </button>
             </form>
         </div>

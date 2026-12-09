@@ -7,6 +7,7 @@
     let amountStr = '';
     let adminFeeStr = '';
     let customDesc = '';
+    let isSubmitting = false;
 
     $: isGram = (fromPocket === 'tring' || toPocket === 'tring');
     $: labelText = isGram
@@ -35,6 +36,7 @@
 
     async function handleTransferSubmit(e) {
         if (e) e.preventDefault();
+        if (isSubmitting) return;
         if (fromPocket === toPocket) {
             showToast('Kantong sumber dan tujuan tidak boleh sama!', 'error', '⚠️');
             return;
@@ -46,12 +48,19 @@
             return;
         }
 
-        const fee = adminFeeStr ? parseInt(adminFeeStr.replace(/\./g, ''), 10) : 0;
-        await transferPockets(fromPocket, toPocket, amt, customDesc.trim(), fee);
-        amountStr = '';
-        adminFeeStr = '';
-        customDesc = '';
-        closeTransferModal();
+        isSubmitting = true;
+        try {
+            const fee = adminFeeStr ? parseInt(adminFeeStr.replace(/\./g, ''), 10) : 0;
+            await transferPockets(fromPocket, toPocket, amt, customDesc.trim(), fee);
+            amountStr = '';
+            adminFeeStr = '';
+            customDesc = '';
+            closeTransferModal();
+        } catch (err) {
+            // Toast displayed by store
+        } finally {
+            isSubmitting = false;
+        }
     }
 
     function handleBackdropClick(e) {
@@ -198,9 +207,10 @@
                     <button
                         type="submit"
                         class="btn-primary"
+                        disabled={isSubmitting}
                         style="flex: 1.5; padding: 12px; border-radius: 14px; background: linear-gradient(135deg, #FF7A00, #FDB813); border: none; color: white; font-weight: 800;"
                     >
-                        Kirim Dana ➔
+                        {isSubmitting ? 'Menyimpan...' : 'Kirim Dana ➔'}
                     </button>
                 </div>
             </form>

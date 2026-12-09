@@ -10,6 +10,7 @@
     let withdrawSource = 'tabungan';
     let transferSource = 'cash';
     let txId = '';
+    let isSubmitting = false;
 
     $: if ($isEditTxModalOpen && $editingTx) {
         txId = $editingTx.id;
@@ -54,6 +55,7 @@
 
     async function handleSave(e) {
         if (e) e.preventDefault();
+        if (isSubmitting) return;
         const d = desc.trim();
         if (!d) return;
 
@@ -64,53 +66,60 @@
             return;
         }
 
-        if (selectedType === 'transfer') {
-            if (transferSource === selectedPocket) {
-                showToast('Kantong sumber dan tujuan tidak boleh sama!', 'warning', '⚠️');
-                return;
+        isSubmitting = true;
+        try {
+            if (selectedType === 'transfer') {
+                if (transferSource === selectedPocket) {
+                    showToast('Kantong sumber dan tujuan tidak boleh sama!', 'warning', '⚠️');
+                    return;
+                }
+                await editTransaction(txId, {
+                    desc: d,
+                    type: 'transfer',
+                    amount: amt,
+                    source: transferSource,
+                    pocket: selectedPocket,
+                    category: selectedPocket
+                });
+            } else if (selectedType === 'withdraw') {
+                if (withdrawSource === selectedPocket) {
+                    showToast('Sumber dan tujuan penarikan tidak boleh sama!', 'warning', '⚠️');
+                    return;
+                }
+                await editTransaction(txId, {
+                    desc: d,
+                    type: 'withdraw',
+                    amount: amt,
+                    source: withdrawSource,
+                    pocket: selectedPocket,
+                    category: selectedCategory
+                });
+            } else if (selectedType === 'tring') {
+                await editTransaction(txId, {
+                    desc: d,
+                    type: 'tring',
+                    amount: amt,
+                    source: selectedPocket,
+                    pocket: selectedPocket,
+                    category: selectedCategory
+                });
+            } else {
+                await editTransaction(txId, {
+                    desc: d,
+                    type: selectedType,
+                    amount: amt,
+                    pocket: selectedPocket,
+                    source: selectedPocket,
+                    category: selectedCategory
+                });
             }
-            await editTransaction(txId, {
-                desc: d,
-                type: 'transfer',
-                amount: amt,
-                source: transferSource,
-                pocket: selectedPocket,
-                category: selectedPocket
-            });
-        } else if (selectedType === 'withdraw') {
-            if (withdrawSource === selectedPocket) {
-                showToast('Sumber dan tujuan penarikan tidak boleh sama!', 'warning', '⚠️');
-                return;
-            }
-            await editTransaction(txId, {
-                desc: d,
-                type: 'withdraw',
-                amount: amt,
-                source: withdrawSource,
-                pocket: selectedPocket,
-                category: selectedCategory
-            });
-        } else if (selectedType === 'tring') {
-            await editTransaction(txId, {
-                desc: d,
-                type: 'tring',
-                amount: amt,
-                source: selectedPocket,
-                pocket: selectedPocket,
-                category: selectedCategory
-            });
-        } else {
-            await editTransaction(txId, {
-                desc: d,
-                type: selectedType,
-                amount: amt,
-                pocket: selectedPocket,
-                source: selectedPocket,
-                category: selectedCategory
-            });
-        }
 
-        isEditTxModalOpen.set(false);
+            isEditTxModalOpen.set(false);
+        } catch (err) {
+            // Toast displayed by store
+        } finally {
+            isSubmitting = false;
+        }
     }
 
     function handleBackdropClick(e) {
@@ -281,9 +290,10 @@
                     <button
                         type="submit"
                         class="btn-primary"
+                        disabled={isSubmitting}
                         style="flex: 1; padding: 12px; border-radius: 14px;"
                     >
-                        Simpan
+                        {isSubmitting ? 'Menyimpan...' : 'Simpan'}
                     </button>
                 </div>
             </form>

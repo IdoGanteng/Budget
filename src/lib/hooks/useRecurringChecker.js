@@ -9,6 +9,7 @@ import { getPocketMeta, formatRp } from '../stores/financeStore.js';
 import { showConfirmModal, showToast } from '../stores/uiStore.js';
 
 let isChecking = false;
+const checkedSessionDates = new Set();
 
 /**
  * Hook / Checker untuk mendeteksi tagihan berulang yang jatuh tempo hari ini
@@ -16,10 +17,10 @@ let isChecking = false;
  */
 export function useRecurringChecker() {
     if (typeof window === 'undefined' || isChecking) return;
-    
-    // Cegah prompt berulang dalam satu sesi tab browser yang sama
+
+    // Cegah prompt berulang dalam satu sesi tab browser yang sama (in-memory)
     const sessionCheckedKey = `recurring_prompted_${new Date().toISOString().split('T')[0]}`;
-    if (sessionStorage.getItem(sessionCheckedKey)) {
+    if (checkedSessionDates.has(sessionCheckedKey)) {
         return;
     }
 
@@ -44,8 +45,8 @@ export function useRecurringChecker() {
                 return;
             }
 
-            // Tandai bahwa sesi hari ini sudah dicek
-            sessionStorage.setItem(sessionCheckedKey, 'true');
+            // Tandai bahwa sesi hari ini sudah dicek (in-memory)
+            checkedSessionDates.add(sessionCheckedKey);
 
             // Tangani tagihan pertama dengan prompt konfirmasi elegan
             promptRecurringBill(eligibleBills, 0);

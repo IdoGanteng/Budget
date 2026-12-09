@@ -8,11 +8,10 @@
         palette,
         togglePalette,
         privacyMode,
-        togglePrivacy,
-        openOfflineDrawer
+        togglePrivacy
     } from '../stores/uiStore.js';
     import { activeUser, handleLogout } from '../stores/authStore.js';
-    import { syncStatus } from '../stores/financeStore.js';
+    import { syncStatus, syncTransactionsFromSheet, isSyncingSheet } from '../stores/financeStore.js';
 
     const tabTitles = {
         home: 'Sekilas Hari Ini',
@@ -24,7 +23,7 @@
     };
 
     function handleSyncClick() {
-        openOfflineDrawer();
+        syncTransactionsFromSheet(true);
     }
 
     function confirmLogout() {
@@ -71,15 +70,27 @@
                 <span class="scan-label-full">Scan Struk</span>
             </button>
 
-            <!-- SYNC STATUS (DESKTOP ONLY) -->
+            <!-- SYNC STATUS (DESKTOP & MOBILE REFRESH) -->
             <button
                 type="button"
                 class="sync-status-pill {$syncStatus.statusClass} topbar-sync-desktop"
                 on:click={handleSyncClick}
-                title="Status Sinkronisasi Cloud. Klik untuk lihat antrean."
+                disabled={$isSyncingSheet}
+                title="Klik untuk sinkronisasi ulang dari Google Spreadsheet"
             >
                 <span class="status-dot {$syncStatus.dotClass}"></span>
                 <span class="sync-status-text">{$syncStatus.text}</span>
+            </button>
+            <button
+                type="button"
+                class="topbar-icon-btn topbar-sync-mobile"
+                class:is-active={$isSyncingSheet}
+                on:click={handleSyncClick}
+                disabled={$isSyncingSheet}
+                title={$isSyncingSheet ? 'Menyinkronkan Google Spreadsheet...' : 'Sinkronkan Google Spreadsheet'}
+                aria-label="Sinkronkan Google Spreadsheet"
+            >
+                <span class:spin-sync-icon={$isSyncingSheet}>🔄</span>
             </button>
 
             <!-- PRIVACY BALANCE MASKING EYE TOGGLE -->
@@ -265,6 +276,18 @@
         .topbar-sync-desktop {
             display: inline-flex !important;
         }
+        .topbar-sync-mobile {
+            display: none !important;
+        }
+    }
+
+    .spin-sync-icon {
+        display: inline-block;
+        animation: navSyncSpin 1s linear infinite;
+    }
+
+    @keyframes navSyncSpin {
+        to { transform: rotate(360deg); }
     }
 
     .nav-scan-btn {

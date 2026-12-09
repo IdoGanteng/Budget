@@ -19,9 +19,9 @@
         });
     }
 
-    function handleDeleteBill(bill) {
+    async function handleDeleteBill(bill) {
         if (!bill || !bill.id) return;
-        deleteRecurringRule(bill.id);
+        await deleteRecurringRule(bill.id).catch(() => {});
     }
 </script>
 

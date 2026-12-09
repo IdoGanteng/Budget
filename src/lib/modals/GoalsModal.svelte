@@ -4,6 +4,7 @@
 
     let wealthStr = '';
     let goldStr = '';
+    let isSubmitting = false;
 
     $: if ($isGoalsModalOpen) {
         const g = $financialGoals;
@@ -16,13 +17,21 @@
         return raw ? new Intl.NumberFormat('id-ID').format(raw) : '';
     }
 
-    function handleSave(e) {
+    async function handleSave(e) {
         if (e) e.preventDefault();
+        if (isSubmitting) return;
         const wVal = parseInt(wealthStr.replace(/\./g, ''), 10) || 0;
         const gVal = parseInt(goldStr.replace(/\./g, ''), 10) || 0;
         if (wVal > 0 && gVal > 0) {
-            saveGoals(wVal, gVal);
-            isGoalsModalOpen.set(false);
+            isSubmitting = true;
+            try {
+                await saveGoals(wVal, gVal);
+                isGoalsModalOpen.set(false);
+            } catch (err) {
+                // Toast displayed by store
+            } finally {
+                isSubmitting = false;
+            }
         }
     }
 
@@ -89,10 +98,11 @@
                     </button>
                     <button
                         type="submit"
+                        disabled={isSubmitting}
                         class="btn-primary"
                         style="flex: 1; padding: 12px; border-radius: 14px;"
                     >
-                        Simpan
+                        {isSubmitting ? 'Menyimpan...' : 'Simpan'}
                     </button>
                 </div>
             </form>

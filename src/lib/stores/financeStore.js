@@ -1,7 +1,6 @@
 import { writable, derived, get } from 'svelte/store';
-import CryptoJS from 'crypto-js';
 import confetti from 'canvas-confetti';
-import { activeUser, currentSessionKey } from './authStore.js';
+import { activeUser } from './authStore.js';
 import { showToast, privacyMode } from './uiStore.js';
 import {
     toSafeInt,
@@ -11,8 +10,16 @@ import {
     getPaydayCycleInfo
 } from '../utils/financeHelpers.js';
 
-export const SHEET_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwFKHf1Kakb71JXiZ2lB0JTN24p2kyKOwPvNx_ZwxLSRZamk3ujWtBFOqPhpx8aWZXHLA/exec';
-export const SHEET_TOKEN = 'RebelAman2026';
+export const SHEET_WEB_APP_URL =
+    import.meta.env.VITE_SHEET_URL ||
+    import.meta.env.VITE_APPS_SCRIPT_URL ||
+    'https://script.google.com/macros/s/AKfycbwFKHf1Kakb71JXiZ2lB0JTN24p2kyKOwPvNx_ZwxLSRZamk3ujWtBFOqPhpx8aWZXHLA/exec';
+export const SHEET_TOKEN = import.meta.env.VITE_SHEET_TOKEN || 'RebelAman2026';
+
+export const SYS_CONFIG_TYPE = '__sys_config__';
+export const SYS_POCKETS_ID = '__sys_pockets__';
+export const SYS_BUDGETS_ID = '__sys_budgets__';
+export const SYS_RECURRING_ID = '__sys_recurring__';
 
 export const ACCOUNT_TYPES = [
     'Rekening Bank',
@@ -207,42 +214,6 @@ export function isLiabilityPocket(pocket) {
     return inferAccountType(pocket) === 'Kartu Kredit / PayLater';
 }
 
-function runSafeDataMigration() {
-    if (typeof localStorage === 'undefined') return;
-    try {
-        const ver = Number(localStorage.getItem('ark_schema_version') || '1');
-        if (ver >= 2) return;
-
-        // Preserve non-destructive snapshot before migrating schema metadata
-        if (!localStorage.getItem('ark_pre_v2_backup')) {
-            const backup = {
-                backedUpAt: new Date().toISOString(),
-                pockets: localStorage.getItem('app_pockets_list'),
-                legacyDb: localStorage.getItem('keuangan_secure_db'),
-                budgets: localStorage.getItem('category_budgets_default')
-            };
-            localStorage.setItem('ark_pre_v2_backup', JSON.stringify(backup));
-        }
-
-        const rawPockets = localStorage.getItem('app_pockets_list');
-        if (rawPockets) {
-            const parsed = JSON.parse(rawPockets);
-            if (Array.isArray(parsed) && parsed.length > 0) {
-                const migrated = parsed.map((p) => ({
-                    ...p,
-                    accountType: inferAccountType(p)
-                }));
-                localStorage.setItem('app_pockets_list', JSON.stringify(migrated));
-            }
-        }
-        localStorage.setItem('ark_schema_version', '2');
-    } catch (e) {
-        console.warn('Schema migration notice:', e);
-    }
-}
-
-runSafeDataMigration();
-
 export function normalizePocketId(id) {
     if (!id) return 'cash';
     const lower = String(id).toLowerCase().trim();
@@ -254,30 +225,16 @@ export function normalizePocketId(id) {
     return lower;
 }
 
-function loadPocketsFromLocal() {
-    try {
-        const raw = localStorage.getItem('app_pockets_list');
-        if (raw) {
-            const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed) && parsed.length > 0) {
-                const cleaned = parsed
-                    .filter(p => p.id !== 'bca' && p.id !== 'gopay')
-                    .map(p => ({ ...p, accountType: inferAccountType(p) }));
-                if (cleaned.length > 0) return cleaned;
-            }
-        }
-    } catch (e) {}
-    return DEFAULT_POCKETS;
-}
+export const pocketsList = writable(DEFAULT_POCKETS);
 
-export const pocketsList = writable(loadPocketsFromLocal());
-
-export function savePockets(list) {
-    const normalized = (list || []).map(p => ({ ...p, accountType: inferAccountType(p) }));
-    pocketsList.set(normalized);
-    try {
-        localStorage.setItem('app_pockets_list', JSON.stringify(normalized));
-    } catch (e) {}
+export async function savePockets(list) {
+    const normalized = (list || [])
+        .filter(p => p && p.id !== 'bca' && p.id !== 'gopay')
+        .map(p => ({ ...p, accountType: inferAccountType(p) }));
+    const finalPockets = normalized.length > 0 ? normalized : DEFAULT_POCKETS;
+    await saveCloudConfig(SYS_POCKETS_ID, 'pockets', finalPockets);
+    pocketsList.set(finalPockets);
+    return finalPockets;
 }
 
 export async function addCustomPocket(pocketData) {
@@ -318,7 +275,7 @@ export async function addCustomPocket(pocketData) {
 
     const current = get(pocketsList) || DEFAULT_POCKETS;
     const updated = [...current, newPocket];
-    savePockets(updated);
+    await savePockets(updated);
 
     // If initial balance was specified, record initial balance (for liability, negative unpaid bill)
     if (initialBal > 0) {
@@ -328,24 +285,25 @@ export async function addCustomPocket(pocketData) {
             pocket: uniqueId,
             source: uniqueId,
             desc: isLiability ? `Tagihan Awal ${rawName}` : `Saldo Awal ${rawName}`,
-            category: isLiability ? 'tagihan' : 'gaji'
+            category: isLiability ? 'tagihan' : 'gaji',
+            silent: true
         });
     }
 
     try {
         confetti({ particleCount: 70, spread: 60, origin: { y: 0.6 } });
     } catch (e) {}
-    showToast(`Dompet "${rawName}" berhasil dibuat!`, 'success', newPocket.icon);
+    showToast(`Dompet "${rawName}" berhasil disimpan ke Google Spreadsheet!`, 'success', newPocket.icon);
     return newPocket;
 }
 
-export function deleteCustomPocket(pocketId) {
+export async function deleteCustomPocket(pocketId) {
     const current = get(pocketsList) || DEFAULT_POCKETS;
     const target = current.find(p => p.id === pocketId);
     if (!target) return;
     const updated = current.filter(p => p.id !== pocketId);
-    savePockets(updated);
-    showToast(`Kantong "${target.name}" telah dihapus.`, 'info', '🗑️');
+    await savePockets(updated);
+    showToast(`Kantong "${target.name}" telah dihapus dari Google Spreadsheet.`, 'info', '🗑️');
 }
 
 export function getPocketMeta(pocketId) {
@@ -368,16 +326,11 @@ export function getPocketMeta(pocketId) {
     };
 }
 
-// Target Finansial & Harga Emas
+// Target Finansial & Harga Emas (synced via Google Spreadsheet)
 const defaultGoals = { wealthGoal: 50000000, goldGoal: 10000000 };
-let storedGoals = defaultGoals;
-try {
-    const raw = localStorage.getItem('financialGoals');
-    if (raw) storedGoals = JSON.parse(raw);
-} catch (e) {}
-export const financialGoals = writable(storedGoals);
+export const financialGoals = writable({ ...defaultGoals });
 
-export const goldPricePerGram = writable(parseFloat(localStorage.getItem('goldPricePerGram')) || 1250000);
+export const goldPricePerGram = writable(1250000);
 export const goldApiStatus = writable('');
 
 // ============================================================================
@@ -396,48 +349,7 @@ export const DEFAULT_BUDGETS = {
     monthly: {}
 };
 
-function getCategoryBudgetsKey() {
-    const u = get(activeUser);
-    return u ? `category_budgets_${u.id}` : 'category_budgets_default';
-}
-
-export function loadCategoryBudgetsFromLocal() {
-    try {
-        const key = getCategoryBudgetsKey();
-        const raw = (typeof localStorage !== 'undefined' && localStorage.getItem(key)) ||
-                    (typeof localStorage !== 'undefined' && localStorage.getItem('category_budgets_default'));
-        if (raw) {
-            const parsed = JSON.parse(raw);
-            if (parsed && typeof parsed === 'object') {
-                if (parsed.base || parsed.monthly) {
-                    return {
-                        base: { ...DEFAULT_BUDGETS.base, ...(parsed.base || {}) },
-                        monthly: parsed.monthly || {}
-                    };
-                }
-                // Handle legacy flat object format
-                return {
-                    base: { ...DEFAULT_BUDGETS.base, ...parsed },
-                    monthly: {}
-                };
-            }
-        }
-    } catch (e) {}
-    return JSON.parse(JSON.stringify(DEFAULT_BUDGETS));
-}
-
-export const categoryBudgets = writable(loadCategoryBudgetsFromLocal());
-
-export function saveCategoryBudgets(data) {
-    categoryBudgets.set(data);
-    try {
-        const key = getCategoryBudgetsKey();
-        if (typeof localStorage !== 'undefined') {
-            localStorage.setItem(key, JSON.stringify(data));
-            localStorage.setItem('category_budgets_default', JSON.stringify(data));
-        }
-    } catch (e) {}
-}
+export const categoryBudgets = writable(JSON.parse(JSON.stringify(DEFAULT_BUDGETS)));
 
 export function getCategoryBudgetLimit(catKey, month = null) {
     const state = get(categoryBudgets) || DEFAULT_BUDGETS;
@@ -450,61 +362,88 @@ export function getCategoryBudgetLimit(catKey, month = null) {
     return CATEGORIES[catKey]?.budgetLimit || 0;
 }
 
-export function updateCategoryBudget(catKey, amount, month = null) {
+// Configurable Payday Date (1-31)
+export const paydayDate = writable(25);
+
+// Budget Pillar Plan (50/30/20 or Custom)
+const DEFAULT_BUDGET_PLAN = {
+    mode: '50_30_20', // '50_30_20' | 'custom_pct' | 'fixed_rp'
+    monthlyIncomeBase: 10000000,
+    needsPct: 50,
+    wantsPct: 30,
+    savingsPct: 20,
+    needsRp: 5000000,
+    wantsRp: 3000000,
+    savingsRp: 2000000
+};
+
+export const budgetPlan = writable({ ...DEFAULT_BUDGET_PLAN });
+
+function buildBudgetConfigBundle(overrides = {}) {
+    return {
+        categoryBudgets: overrides.categoryBudgets ?? get(categoryBudgets) ?? DEFAULT_BUDGETS,
+        budgetPlan: overrides.budgetPlan ?? get(budgetPlan) ?? DEFAULT_BUDGET_PLAN,
+        paydayDate: overrides.paydayDate ?? get(paydayDate) ?? 25,
+        financialGoals: overrides.financialGoals ?? get(financialGoals) ?? defaultGoals,
+        goldPricePerGram: overrides.goldPricePerGram ?? get(goldPricePerGram) ?? 1250000
+    };
+}
+
+export async function saveCategoryBudgets(data) {
+    const bundle = buildBudgetConfigBundle({ categoryBudgets: data });
+    await saveCloudConfig(SYS_BUDGETS_ID, 'budgets', bundle);
+    categoryBudgets.set(data);
+}
+
+export async function updateCategoryBudget(catKey, amount, month = null) {
     const num = Math.max(0, Number(amount) || 0);
-    categoryBudgets.update(state => {
-        const next = {
-            base: { ...(state?.base || DEFAULT_BUDGETS.base) },
-            monthly: { ...(state?.monthly || {}) }
-        };
-        if (month && month !== 'all') {
-            next.monthly[month] = { ...(next.monthly[month] || {}), [catKey]: num };
-        } else {
-            next.base[catKey] = num;
-        }
-        saveCategoryBudgets(next);
-        return next;
-    });
+    const state = get(categoryBudgets) || DEFAULT_BUDGETS;
+    const next = {
+        base: { ...(state?.base || DEFAULT_BUDGETS.base) },
+        monthly: { ...(state?.monthly || {}) }
+    };
+    if (month && month !== 'all') {
+        next.monthly[month] = { ...(next.monthly[month] || {}), [catKey]: num };
+    } else {
+        next.base[catKey] = num;
+    }
+    await saveCategoryBudgets(next);
 }
 
-export function updateMonthlyBudgets(budgetMap, month = null) {
-    categoryBudgets.update(state => {
-        const next = {
-            base: { ...(state?.base || DEFAULT_BUDGETS.base) },
-            monthly: { ...(state?.monthly || {}) }
-        };
-        const sanitized = {};
-        Object.entries(budgetMap).forEach(([k, v]) => {
-            sanitized[k] = Math.max(0, Number(v) || 0);
-        });
-
-        if (month && month !== 'all') {
-            next.monthly[month] = { ...(next.monthly[month] || {}), ...sanitized };
-        } else {
-            next.base = { ...next.base, ...sanitized };
-        }
-        saveCategoryBudgets(next);
-        return next;
+export async function updateMonthlyBudgets(budgetMap, month = null) {
+    const state = get(categoryBudgets) || DEFAULT_BUDGETS;
+    const next = {
+        base: { ...(state?.base || DEFAULT_BUDGETS.base) },
+        monthly: { ...(state?.monthly || {}) }
+    };
+    const sanitized = {};
+    Object.entries(budgetMap).forEach(([k, v]) => {
+        sanitized[k] = Math.max(0, Number(v) || 0);
     });
-    showToast('Batas anggaran bulanan berhasil disimpan!', 'success', '🎯');
+
+    if (month && month !== 'all') {
+        next.monthly[month] = { ...(next.monthly[month] || {}), ...sanitized };
+    } else {
+        next.base = { ...next.base, ...sanitized };
+    }
+    await saveCategoryBudgets(next);
+    showToast('Batas anggaran bulanan berhasil disimpan ke Google Spreadsheet!', 'success', '🎯');
 }
 
-export function resetCategoryBudgets(month = null) {
-    categoryBudgets.update(state => {
-        const next = {
-            base: { ...DEFAULT_BUDGETS.base },
-            monthly: { ...(state?.monthly || {}) }
-        };
-        if (month && month !== 'all') {
-            delete next.monthly[month];
-        }
-        saveCategoryBudgets(next);
-        return next;
-    });
-    showToast('Batas anggaran dikembalikan ke standar!', 'info', '🔄');
+export async function resetCategoryBudgets(month = null) {
+    const state = get(categoryBudgets) || DEFAULT_BUDGETS;
+    const next = {
+        base: { ...DEFAULT_BUDGETS.base },
+        monthly: { ...(state?.monthly || {}) }
+    };
+    if (month && month !== 'all') {
+        delete next.monthly[month];
+    }
+    await saveCategoryBudgets(next);
+    showToast('Batas anggaran dikembalikan ke standar di Google Spreadsheet!', 'info', '🔄');
 }
 
-export function copyPreviousMonthBudget(targetMonthKey) {
+export async function copyPreviousMonthBudget(targetMonthKey) {
     if (!targetMonthKey || targetMonthKey === 'all' || !targetMonthKey.includes('/')) {
         showToast('Pilih bulan target terlebih dahulu.', 'warning', '⚠️');
         return false;
@@ -520,97 +459,29 @@ export function copyPreviousMonthBudget(targetMonthKey) {
     const state = get(categoryBudgets) || DEFAULT_BUDGETS;
     const sourceMap = (state.monthly && state.monthly[prevKey]) ? state.monthly[prevKey] : state.base;
 
-    categoryBudgets.update(curr => {
-        const next = {
-            base: { ...(curr?.base || DEFAULT_BUDGETS.base) },
-            monthly: { ...(curr?.monthly || {}) }
-        };
-        next.monthly[targetMonthKey] = { ...sourceMap };
-        saveCategoryBudgets(next);
-        return next;
-    });
+    const next = {
+        base: { ...(state?.base || DEFAULT_BUDGETS.base) },
+        monthly: { ...(state?.monthly || {}) }
+    };
+    next.monthly[targetMonthKey] = { ...sourceMap };
+    await saveCategoryBudgets(next);
     showToast(`Budget periode ${prevKey} berhasil disalin ke ${targetMonthKey}!`, 'success', '📋');
     return true;
 }
 
-// Configurable Payday Date (1-31) per user
-function getPaydayKey() {
-    const u = get(activeUser);
-    return u ? `ark_payday_date_${u.id}` : 'ark_payday_date_default';
-}
-
-function loadPaydayDate() {
-    try {
-        const raw = typeof localStorage !== 'undefined' && (localStorage.getItem(getPaydayKey()) || localStorage.getItem('ark_payday_date_default'));
-        const num = parseInt(raw, 10);
-        if (num >= 1 && num <= 31) return num;
-    } catch (e) {}
-    return 25;
-}
-
-export const paydayDate = writable(loadPaydayDate());
-
-export function savePaydayDate(day) {
+export async function savePaydayDate(day) {
     const clamped = Math.min(31, Math.max(1, Math.round(Number(day) || 25)));
+    const bundle = buildBudgetConfigBundle({ paydayDate: clamped });
+    await saveCloudConfig(SYS_BUDGETS_ID, 'budgets', bundle);
     paydayDate.set(clamped);
-    try {
-        if (typeof localStorage !== 'undefined') {
-            localStorage.setItem(getPaydayKey(), String(clamped));
-            localStorage.setItem('ark_payday_date_default', String(clamped));
-        }
-    } catch (e) {}
     showToast(`Tanggal gajian disetel ke tanggal ${clamped} setiap bulan.`, 'success', '📅');
 }
 
-// Budget Pillar Plan (50/30/20 or Custom)
-const DEFAULT_BUDGET_PLAN = {
-    mode: '50_30_20', // '50_30_20' | 'custom_pct' | 'fixed_rp'
-    monthlyIncomeBase: 10000000,
-    needsPct: 50,
-    wantsPct: 30,
-    savingsPct: 20,
-    needsRp: 5000000,
-    wantsRp: 3000000,
-    savingsRp: 2000000
-};
-
-function getBudgetPlanKey() {
-    const u = get(activeUser);
-    return u ? `ark_budget_plan_${u.id}` : 'ark_budget_plan_default';
-}
-
-function loadBudgetPlan() {
-    try {
-        const raw = typeof localStorage !== 'undefined' && (localStorage.getItem(getBudgetPlanKey()) || localStorage.getItem('ark_budget_plan_default'));
-        if (raw) {
-            return { ...DEFAULT_BUDGET_PLAN, ...JSON.parse(raw) };
-        }
-    } catch (e) {}
-    return { ...DEFAULT_BUDGET_PLAN };
-}
-
-export const budgetPlan = writable(loadBudgetPlan());
-
-export function saveBudgetPlan(plan) {
+export async function saveBudgetPlan(plan) {
     const clean = { ...DEFAULT_BUDGET_PLAN, ...plan };
+    const bundle = buildBudgetConfigBundle({ budgetPlan: clean });
+    await saveCloudConfig(SYS_BUDGETS_ID, 'budgets', bundle);
     budgetPlan.set(clean);
-    try {
-        if (typeof localStorage !== 'undefined') {
-            localStorage.setItem(getBudgetPlanKey(), JSON.stringify(clean));
-            localStorage.setItem('ark_budget_plan_default', JSON.stringify(clean));
-        }
-    } catch (e) {}
-}
-
-// Storage helpers
-function getUserStorageKey() {
-    const u = get(activeUser);
-    return u ? `keuangan_db_${u.id}` : 'keuangan_secure_db';
-}
-
-function getOfflineQueueKey() {
-    const u = get(activeUser);
-    return u ? `offline_queue_${u.id}` : 'offline_queue_default';
 }
 
 export function getUserSpreadsheetConfig() {
@@ -627,266 +498,50 @@ export function getUserSpreadsheetConfig() {
     };
 }
 
-// Local Storage Load
-export function loadFromLocal() {
-    const key = getUserStorageKey();
-    const sk = get(currentSessionKey) ||
-               (typeof localStorage !== 'undefined' && localStorage.getItem('appEncryptionKey')) ||
-               (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('appEncryptionKey'));
-    let stored = localStorage.getItem(key);
-    const u = get(activeUser);
-    // Only fallback to legacy database if active user is default/rebel (prevent contaminating newly created profiles)
-    if (!stored && (!u || u.id === 'user_rebel')) {
-        stored = localStorage.getItem('keuangan_secure_db');
-    }
-    if (!stored) return [];
+// Raw transactions store (exclusively populated from Google Spreadsheet)
+export const transactions = writable([]);
 
-    const trimmed = stored.trim();
-    if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
-        try {
-            return JSON.parse(trimmed);
-        } catch (e) {}
-    }
+// Reactive cloud recurring payload (consumed by recurringStore.js)
+export const cloudRecurringData = writable(null);
 
-    if (sk) {
-        try {
-            const bytes = CryptoJS.AES.decrypt(stored, sk);
-            const decrypted = bytes.toString(CryptoJS.enc.Utf8);
-            if (decrypted) return JSON.parse(decrypted);
-        } catch (e) {}
-    }
+// Loading & Sync Status
+export const isSyncingSheet = writable(false);
+export const syncStatus = writable({
+    text: 'Cloud Sync',
+    dotClass: 'green',
+    statusClass: 'online',
+    isUploading: false,
+    isOnline: true,
+    isCustom: false
+});
 
-    try {
-        return JSON.parse(stored);
-    } catch (e) {
-        return [];
-    }
+let writeChain = Promise.resolve();
+function runSerializedWrite(task) {
+    const next = writeChain.then(task, task);
+    writeChain = next.catch(() => {});
+    return next;
 }
 
-// Local Storage Save
-export function saveToLocal(txs) {
-    const key = getUserStorageKey();
-    const sk = get(currentSessionKey) ||
-               (typeof localStorage !== 'undefined' && localStorage.getItem('appEncryptionKey')) ||
-               (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('appEncryptionKey'));
-    if (sk) {
-        try {
-            const encrypted = CryptoJS.AES.encrypt(JSON.stringify(txs), sk).toString();
-            localStorage.setItem(key, encrypted);
-        } catch (e) {
-            localStorage.setItem(key, JSON.stringify(txs));
-        }
-    } else {
-        localStorage.setItem(key, JSON.stringify(txs));
-    }
-    // Backup legacy
-    try {
-        localStorage.setItem('keuangan_secure_db', JSON.stringify(txs));
-    } catch (e) {}
-}
-
-// Raw transactions store
-export const transactions = writable(loadFromLocal());
-
-// Sync Status & Offline Queue
-export const syncStatus = writable({ text: 'Cloud Sync', dotClass: 'green', statusClass: 'online', isUploading: false });
-
-export function getOfflineQueue() {
-    try {
-        const stored = localStorage.getItem(getOfflineQueueKey());
-        if (stored) return JSON.parse(stored) || [];
-    } catch (e) {}
-    return [];
-}
-
-export const offlineQueue = writable(getOfflineQueue());
-
-export function refreshOfflineQueue() {
-    offlineQueue.set(getOfflineQueue());
-    updateSyncIndicator();
-}
-
-export function saveOfflineQueue(queue) {
-    try {
-        localStorage.setItem(getOfflineQueueKey(), JSON.stringify(queue));
-    } catch (e) {}
-    offlineQueue.set(queue);
-    updateSyncIndicator();
-}
-
-export function enqueueOfflineAction(action, trx) {
-    const queue = getOfflineQueue();
-    queue.push({
-        id: 'sync_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6),
-        action,
-        trx: { ...trx },
-        timestamp: Date.now()
-    });
-    saveOfflineQueue(queue);
-
-    if (navigator.onLine) {
-        processOfflineQueue();
-    } else {
-        showToast('💾 Disimpan di antrean offline. Otomatis dikirim saat ada internet.', 'warning', '📡');
-    }
-}
-
-export function deleteOfflineQueueItem(queueItemId, removeFromLocalTransactions = true) {
-    const queue = getOfflineQueue();
-    const itemToDelete = queue.find(q => q.id === queueItemId);
-    const updated = queue.filter(q => q.id !== queueItemId);
-    saveOfflineQueue(updated);
-
-    if (removeFromLocalTransactions && itemToDelete?.trx?.id && itemToDelete.action === 'add') {
-        transactions.update(list => list.filter(t => t.id !== itemToDelete.trx.id));
-    }
-    showToast('Item antrean berhasil dihapus.', 'info', '🗑️');
-    return updated;
-}
-
-export function updateOfflineQueueItem(queueItemId, updatedFields) {
-    const queue = getOfflineQueue();
-    const index = queue.findIndex(q => q.id === queueItemId);
-    if (index === -1) return false;
-
-    const currentItem = queue[index];
-    if (currentItem.trx) {
-        currentItem.trx = { ...currentItem.trx, ...updatedFields };
-        if (currentItem.trx.id) {
-            transactions.update(list => list.map(t => t.id === currentItem.trx.id ? { ...t, ...updatedFields } : t));
-        }
-    }
-    saveOfflineQueue(queue);
-    showToast('Data transaksi antrean berhasil diperbarui.', 'success', '✏️');
-    return true;
-}
-
-export async function forceSyncOfflineQueue() {
-    const queue = getOfflineQueue();
-    if (queue.length === 0) {
-        showToast('Antrean kosong, semua data telah tersinkronisasi.', 'info', '✨');
-        return { success: true, count: 0 };
-    }
-    if (!navigator.onLine) {
-        showToast('Koneksi internet tidak terdeteksi. Hubungkan ke jaringan lalu coba lagi.', 'warning', '📡');
-        return { success: false, offline: true };
-    }
-    showToast(`Memaksa sinkronisasi ${queue.length} antrean transaksi...`, 'info', '☁️');
-    await processOfflineQueue();
-    const remaining = getOfflineQueue();
-    if (remaining.length === 0) {
-        showToast('✅ Semua antrean berhasil terkirim ke spreadsheet!', 'success', '🎉');
-        return { success: true, count: queue.length };
-    } else {
-        showToast(`⚠️ Masih tersisa ${remaining.length} item antrean. Periksa koneksi atau URL Apps Script.`, 'warning', '⚠️');
-        return { success: false, remaining: remaining.length };
-    }
-}
-
-export function addTestOfflineItem() {
-    const now = new Date();
-    const dStr = String(now.getDate()).padStart(2, '0') + '/' + String(now.getMonth() + 1).padStart(2, '0') + '/' + now.getFullYear();
-    const testTrx = {
-        id: 'test_off_' + Date.now(),
-        type: 'expense',
-        desc: 'Uji Coba Offline Queue',
-        amount: 35000,
-        category: 'makan',
-        pocket: 'cash',
-        date: dStr,
-        userProfile: 'default'
-    };
-    enqueueOfflineAction('add', testTrx);
-    showToast('Item uji coba antrean offline berhasil ditambahkan!', 'success', '🧪');
-}
-
-let isProcessingQueue = false;
-export async function processOfflineQueue() {
-    if (isProcessingQueue || !navigator.onLine) {
-        updateSyncIndicator();
-        return;
-    }
-    const queue = getOfflineQueue();
-    if (queue.length === 0) {
-        updateSyncIndicator();
-        return;
-    }
-
-    isProcessingQueue = true;
-    updateSyncIndicator(true);
-
-    const config = getUserSpreadsheetConfig();
-    let successCount = 0;
-
-    while (queue.length > 0 && navigator.onLine) {
-        const item = queue[0];
-        try {
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 20000);
-
-            const payload = {
-                action: item.action,
-                token: config.token,
-                ...item.trx
-            };
-
-            const res = await fetch(config.url, {
-                method: 'POST',
-                body: JSON.stringify(payload),
-                signal: controller.signal
-            });
-            clearTimeout(timeoutId);
-
-            if (res.ok) {
-                queue.shift();
-                saveOfflineQueue(queue);
-                successCount++;
-            } else {
-                break;
-            }
-        } catch (err) {
-            break;
-        }
-    }
-
-    isProcessingQueue = false;
-    updateSyncIndicator();
-
-    if (successCount > 0 && queue.length === 0) {
-        showToast(`✅ ${successCount} transaksi offline berhasil diunggah ke Google Spreadsheet!`, 'success', '☁️');
-    }
-}
-
-export function clearOfflineQueue() {
-    saveOfflineQueue([]);
-    showToast('Seluruh antrean offline berhasil dibersihkan.', 'success', '🧹');
-}
-
-export function updateSyncIndicator(uploading = false) {
-    const queue = getOfflineQueue();
+export function updateSyncIndicator(uploading = false, errorMsg = '') {
     const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
     const config = getUserSpreadsheetConfig();
 
-    let text = 'Tersinkron';
+    let text = config.isCustom ? 'Spreadsheet Pribadi' : 'Cloud Sync Aktif';
     let dotClass = 'green';
     let statusClass = 'online';
 
     if (uploading) {
-        text = `Mengunggah (${queue.length})...`;
+        text = 'Menyinkronkan...';
         dotClass = 'blue rotating';
         statusClass = 'syncing';
     } else if (!isOnline) {
-        text = queue.length > 0 ? `Offline (${queue.length} antri)` : 'Offline';
+        text = 'Offline';
         dotClass = 'yellow';
         statusClass = 'offline';
-    } else if (queue.length > 0) {
-        text = `Ada ${queue.length} antri`;
-        dotClass = 'yellow';
-        statusClass = 'pending';
-    } else {
-        text = config.isCustom ? 'Spreadsheet Pribadi' : 'Cloud Sync Aktif';
-        dotClass = 'green';
-        statusClass = 'online';
+    } else if (errorMsg) {
+        text = 'Gagal Sinkron';
+        dotClass = 'red';
+        statusClass = 'error';
     }
 
     syncStatus.set({
@@ -894,10 +549,94 @@ export function updateSyncIndicator(uploading = false) {
         dotClass,
         statusClass,
         isUploading: uploading,
-        queueCount: queue.length,
         isOnline: Boolean(isOnline),
-        isCustom: config.isCustom
+        isCustom: config.isCustom,
+        errorMsg
     });
+}
+
+async function postToSheet(payload, timeoutMs = 25000) {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        throw new Error('Tidak ada koneksi internet. Hubungkan ke internet untuk mengakses Google Spreadsheet.');
+    }
+
+    const config = getUserSpreadsheetConfig();
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+        const safePayload = {
+            ...payload,
+            token: payload.token || config.token
+        };
+        if (Array.isArray(safePayload.tags)) {
+            safePayload.tags = safePayload.tags.join(',');
+        }
+        if (safePayload.isReconciliation !== undefined) {
+            safePayload.isReconciliation = safePayload.isReconciliation ? 'true' : 'false';
+        }
+
+        const res = await fetch(config.url, {
+            method: 'POST',
+            body: JSON.stringify(safePayload),
+            signal: controller.signal
+        });
+
+        if (!res.ok) {
+            throw new Error(`HTTP ${res.status} dari Google Spreadsheet`);
+        }
+
+        const rawText = await res.text();
+        let json;
+        try {
+            json = JSON.parse(rawText);
+        } catch (parseErr) {
+            throw new Error('Respon Google Apps Script tidak valid (bukan JSON).');
+        }
+
+        if (!json || json.status !== 'success') {
+            throw new Error(json?.message || 'Google Spreadsheet menolak permintaan.');
+        }
+
+        return json;
+    } catch (err) {
+        if (err?.name === 'AbortError') {
+            throw new Error('Koneksi ke Google Spreadsheet timeout. Silakan coba lagi.');
+        }
+        throw err;
+    } finally {
+        clearTimeout(timeoutId);
+    }
+}
+
+export async function saveCloudConfig(configId, sourceTag, dataObj) {
+    const config = getUserSpreadsheetConfig();
+    const serialized = JSON.stringify(dataObj);
+
+    updateSyncIndicator(true);
+    try {
+        await runSerializedWrite(async () => {
+            await postToSheet({ action: 'delete', id: configId });
+            await postToSheet({
+                action: 'add',
+                id: configId,
+                date: '01/01/2099',
+                desc: serialized,
+                amount: 0,
+                type: SYS_CONFIG_TYPE,
+                source: sourceTag,
+                pocket: sourceTag,
+                category: 'system',
+                userId: config.userId,
+                userName: config.userName
+            });
+        });
+        updateSyncIndicator(false);
+    } catch (err) {
+        updateSyncIndicator(false, err?.message || 'Gagal sinkron');
+        showToast(`Gagal menyimpan ke Google Spreadsheet: ${err?.message || 'Error'}`, 'error', '❌');
+        throw err;
+    }
 }
 
 // Initial sync indicator evaluation
@@ -905,48 +644,128 @@ if (typeof window !== 'undefined') {
     setTimeout(() => updateSyncIndicator(), 50);
 }
 
+let inFlightSyncPromise = null;
+
 export async function syncTransactionsFromSheet(manual = false) {
-    const config = getUserSpreadsheetConfig();
-
-    if (!navigator.onLine) {
-        transactions.set(loadFromLocal());
-        updateSyncIndicator();
-        if (manual) showToast('Mode Offline: Memuat data tersimpan di perangkat.', 'info', '📡');
-        return;
+    if (inFlightSyncPromise && !manual) {
+        return inFlightSyncPromise;
     }
 
-    await processOfflineQueue();
+    const runSync = async () => {
+        isSyncingSheet.set(true);
+        updateSyncIndicator(true);
 
-    try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 30000);
+        try {
+            const result = await postToSheet({ action: 'sync' }, 30000);
+            const rows = Array.isArray(result.data) ? result.data : [];
 
-        const response = await fetch(config.url, {
-            method: 'POST',
-            body: JSON.stringify({ action: 'sync', token: config.token }),
-            signal: controller.signal
-        });
-        clearTimeout(timeoutId);
+            const realTxs = [];
+            const configRows = {};
 
-        const result = await response.json();
-        if (result && result.status === 'success' && Array.isArray(result.data)) {
-            transactions.set(result.data);
-            saveToLocal(result.data);
-            updateSyncIndicator();
-            if (manual) {
-                showToast(`Data berhasil disinkronkan (${result.data.length} transaksi) ⚡`, 'success', '☁️');
+            for (const row of rows) {
+                if (!row) continue;
+                const rowId = String(row.id || '');
+                if (row.type === SYS_CONFIG_TYPE || rowId.startsWith('__sys_')) {
+                    configRows[rowId] = row;
+                    continue;
+                }
+                const normalizedTx = {
+                    ...row,
+                    id: rowId,
+                    amount: Number(row.amount) || 0,
+                    tags: Array.isArray(row.tags)
+                        ? row.tags
+                        : typeof row.tags === 'string' && row.tags.trim()
+                          ? row.tags.split(',').map(s => s.trim()).filter(Boolean)
+                          : []
+                };
+                realTxs.push(normalizedTx);
             }
+
+            transactions.set(realTxs);
+
+            // Hydrate Pockets from Google Spreadsheet
+            if (configRows[SYS_POCKETS_ID]?.desc) {
+                try {
+                    const parsedPockets = JSON.parse(configRows[SYS_POCKETS_ID].desc);
+                    if (Array.isArray(parsedPockets) && parsedPockets.length > 0) {
+                        const cleaned = parsedPockets
+                            .filter(p => p && p.id !== 'bca' && p.id !== 'gopay')
+                            .map(p => ({ ...p, accountType: inferAccountType(p) }));
+                        pocketsList.set(cleaned.length > 0 ? cleaned : DEFAULT_POCKETS);
+                    }
+                } catch (e) {
+                    console.warn('Notice parsing cloud pockets:', e);
+                }
+            } else {
+                pocketsList.set(DEFAULT_POCKETS);
+            }
+
+            // Hydrate Budgets, Plan, Payday, Goals & Gold Price from Google Spreadsheet
+            if (configRows[SYS_BUDGETS_ID]?.desc) {
+                try {
+                    const parsedBudgets = JSON.parse(configRows[SYS_BUDGETS_ID].desc);
+                    if (parsedBudgets && typeof parsedBudgets === 'object') {
+                        if (parsedBudgets.categoryBudgets) {
+                            categoryBudgets.set({
+                                base: { ...DEFAULT_BUDGETS.base, ...(parsedBudgets.categoryBudgets.base || {}) },
+                                monthly: parsedBudgets.categoryBudgets.monthly || {}
+                            });
+                        }
+                        if (parsedBudgets.budgetPlan) {
+                            budgetPlan.set({ ...DEFAULT_BUDGET_PLAN, ...parsedBudgets.budgetPlan });
+                        }
+                        if (parsedBudgets.paydayDate) {
+                            const clamped = Math.min(31, Math.max(1, Math.round(Number(parsedBudgets.paydayDate) || 25)));
+                            paydayDate.set(clamped);
+                        }
+                        if (parsedBudgets.financialGoals) {
+                            financialGoals.set({ ...defaultGoals, ...parsedBudgets.financialGoals });
+                        }
+                        if (parsedBudgets.goldPricePerGram && !isNaN(parsedBudgets.goldPricePerGram)) {
+                            goldPricePerGram.set(Number(parsedBudgets.goldPricePerGram));
+                        }
+                    }
+                } catch (e) {
+                    console.warn('Notice parsing cloud budgets:', e);
+                }
+            }
+
+            // Hydrate Recurring Bills from Google Spreadsheet
+            if (configRows[SYS_RECURRING_ID]?.desc) {
+                try {
+                    const parsedRecurring = JSON.parse(configRows[SYS_RECURRING_ID].desc);
+                    cloudRecurringData.set(Array.isArray(parsedRecurring) ? parsedRecurring : []);
+                } catch (e) {
+                    console.warn('Notice parsing cloud recurring bills:', e);
+                    cloudRecurringData.set([]);
+                }
+            } else {
+                cloudRecurringData.set([]);
+            }
+
+            updateSyncIndicator(false);
+            if (manual) {
+                showToast(`Data berhasil disinkronkan dari Google Spreadsheet (${realTxs.length} transaksi) ⚡`, 'success', '☁️');
+            }
+            return realTxs;
+        } catch (err) {
+            const msg = err?.message || 'Tidak dapat menghubungi Google Spreadsheet.';
+            updateSyncIndicator(false, msg);
+            showToast(`Gagal sinkronisasi Google Spreadsheet: ${msg}`, 'error', '❌');
+            return null;
+        } finally {
+            isSyncingSheet.set(false);
         }
-    } catch (err) {
-        transactions.set(loadFromLocal());
-        updateSyncIndicator();
-        if (manual) {
-            showToast('Tidak dapat menghubungi Spreadsheet, menggunakan data lokal.', 'warning', '⚠️');
-        }
-    }
+    };
+
+    inFlightSyncPromise = runSync().finally(() => {
+        inFlightSyncPromise = null;
+    });
+    return inFlightSyncPromise;
 }
 
-// Live Gold Spot Price API
+// Live Gold Spot Price API (display-only, no localStorage)
 export async function fetchLiveGoldPrice() {
     try {
         const controller = new AbortController();
@@ -962,32 +781,34 @@ export async function fetchLiveGoldPrice() {
 
             if (calculatedIDR > 500000) {
                 goldPricePerGram.set(calculatedIDR);
-                localStorage.setItem('goldPricePerGram', calculatedIDR.toString());
                 goldApiStatus.set('Live Terupdate ⚡');
             }
         }
     } catch (e) {
-        goldApiStatus.set('(Mode Offline)');
+        goldApiStatus.set('(Spot Default)');
     }
 }
 
-export function saveGoldPrice(price) {
+export async function saveGoldPrice(price) {
     if (price && !isNaN(price) && price > 0) {
-        goldPricePerGram.set(price);
-        localStorage.setItem('goldPricePerGram', price.toString());
+        const num = Number(price);
+        const bundle = buildBudgetConfigBundle({ goldPricePerGram: num });
+        await saveCloudConfig(SYS_BUDGETS_ID, 'budgets', bundle);
+        goldPricePerGram.set(num);
         goldApiStatus.set('(Manual Update)');
-        showToast(`Harga emas diperbarui: Rp ${new Intl.NumberFormat('id-ID').format(price)} / Gr`, 'success', '🪙');
+        showToast(`Harga emas diperbarui di Google Spreadsheet: Rp ${new Intl.NumberFormat('id-ID').format(num)} / Gr`, 'success', '🪙');
     }
 }
 
-export function saveGoals(wGoal, gGoal) {
+export async function saveGoals(wGoal, gGoal) {
     const goals = { wealthGoal: wGoal, goldGoal: gGoal };
+    const bundle = buildBudgetConfigBundle({ financialGoals: goals });
+    await saveCloudConfig(SYS_BUDGETS_ID, 'budgets', bundle);
     financialGoals.set(goals);
-    localStorage.setItem('financialGoals', JSON.stringify(goals));
     try {
         confetti({ particleCount: 80, spread: 70, origin: { y: 0.6 } });
     } catch (e) {}
-    showToast('Target finansial 2026 berhasil disimpan!', 'success', '🎯');
+    showToast('Target finansial 2026 berhasil disimpan ke Google Spreadsheet!', 'success', '🎯');
 }
 
 
@@ -1187,7 +1008,7 @@ export const filteredData = derived(
 
             if (trx.type === 'income') {
                 totalIncAll += amt;
-                const target = hasExplicitPocket ? normalizePocketId(trx.pocket) : 'cash';
+                const target = hasExplicitPocket ? normalizePocketId(trx.pocket) : (trx.source && trx.source !== 'pribadi' ? normalizePocketId(trx.source) : 'cash');
                 balances[target] = (balances[target] || 0) + amt;
             } else if (trx.type === 'expense') {
                 totalExpAll += amt;
@@ -1506,7 +1327,7 @@ export const categoryBudgetSummary = derived(
     }
 );
 
-// Transaction CRUD actions
+// Transaction CRUD actions (Google Spreadsheet as single source of truth)
 export async function addTransaction(txData) {
     const active = get(activeUser);
     const d = new Date();
@@ -1514,10 +1335,12 @@ export async function addTransaction(txData) {
     const timeStr = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
     const finalDate = txData.date ? cleanDateStr(txData.date) : todayStr;
     const pocket = txData.pocket || txData.source || 'cash';
+    const pMeta = getPocketMeta(pocket);
     const isGramTx = txData.type === 'tring' || (txData.type === 'withdraw' && txData.source === 'tring');
     const safeAmount = isGramTx
         ? Math.max(0, Number(txData.amount) || 0)
         : toSafeInt(txData.amount);
+    const categoryKey = txData.category || 'makan';
 
     const newTrx = {
         id: Math.floor(100000 + Math.random() * 900000).toString(),
@@ -1528,71 +1351,86 @@ export async function addTransaction(txData) {
         tags: normalizeTags(txData.tags || []),
         subCategory: sanitizeText(txData.subCategory || '', 60),
         isReconciliation: Boolean(txData.isReconciliation),
+        wallet_type: inferAccountType(pMeta),
+        budget_pillar: CATEGORIES[categoryKey]?.pillar || 'wants',
         amount: safeAmount,
         type: txData.type,
         pocket: pocket,
         source: txData.source || pocket,
-        category: txData.category || 'makan',
+        category: categoryKey,
         userId: txData.userId || (active ? active.id : 'user_rebel'),
         userName: txData.userName || (active ? active.name : 'Rebel')
     };
 
-    transactions.update(list => {
-        const updated = [newTrx, ...list];
-        saveToLocal(updated);
-        return updated;
-    });
+    updateSyncIndicator(true);
+    try {
+        await runSerializedWrite(() => postToSheet({ action: 'add', ...newTrx }));
+        transactions.update(list => [newTrx, ...list]);
+        updateSyncIndicator(false);
 
-    const pMeta = getPocketMeta(pocket);
-    if (!txData.silent) {
-        try {
-            confetti({ particleCount: 50, spread: 60, origin: { y: 0.7 } });
-        } catch (e) {}
-        showToast(`Transaksi <b>"${newTrx.desc}"</b> (${pMeta.name}) berhasil dicatat!`, 'success', '💰');
+        if (!txData.silent) {
+            try {
+                confetti({ particleCount: 50, spread: 60, origin: { y: 0.7 } });
+            } catch (e) {}
+            showToast(`Transaksi <b>"${newTrx.desc}"</b> (${pMeta.name}) tersimpan di Google Spreadsheet!`, 'success', '💰');
+        }
+        return newTrx;
+    } catch (err) {
+        updateSyncIndicator(false, err?.message || 'Gagal simpan');
+        showToast(`Gagal menyimpan transaksi ke Google Spreadsheet: ${err?.message || 'Error'}`, 'error', '❌');
+        throw err;
     }
-    enqueueOfflineAction('add', newTrx);
-    return newTrx;
 }
 
 export async function editTransaction(id, updatedFields) {
-    let target = null;
-    transactions.update(list => {
-        const updated = list.map(t => {
-            if (String(t.id) === String(id)) {
-                const sanitizedFields = { ...updatedFields };
-                if (sanitizedFields.desc !== undefined) sanitizedFields.desc = sanitizeText(sanitizedFields.desc, 140);
-                if (sanitizedFields.notes !== undefined) sanitizedFields.notes = sanitizeText(sanitizedFields.notes, 300);
-                if (sanitizedFields.tags !== undefined) sanitizedFields.tags = normalizeTags(sanitizedFields.tags);
-                target = { ...t, ...sanitizedFields };
-                if (updatedFields.pocket && !updatedFields.source) {
-                    target.source = updatedFields.pocket;
-                } else if (updatedFields.source && !updatedFields.pocket) {
-                    target.pocket = updatedFields.source;
-                }
-                return target;
-            }
-            return t;
-        });
-        saveToLocal(updated);
-        return updated;
-    });
+    const currentList = get(transactions) || [];
+    const existing = currentList.find(t => String(t.id) === String(id));
+    if (!existing) return null;
 
-    if (target) {
-        showToast('Transaksi berhasil diperbarui.', 'success', '✏️');
-        enqueueOfflineAction('delete', { id });
-        enqueueOfflineAction('add', target);
+    const sanitizedFields = { ...updatedFields };
+    if (sanitizedFields.desc !== undefined) sanitizedFields.desc = sanitizeText(sanitizedFields.desc, 140);
+    if (sanitizedFields.notes !== undefined) sanitizedFields.notes = sanitizeText(sanitizedFields.notes, 300);
+    if (sanitizedFields.tags !== undefined) sanitizedFields.tags = normalizeTags(sanitizedFields.tags);
+
+    const target = { ...existing, ...sanitizedFields };
+    if (updatedFields.pocket && !updatedFields.source) {
+        target.source = updatedFields.pocket;
+    } else if (updatedFields.source && !updatedFields.pocket) {
+        target.pocket = updatedFields.source;
+    }
+    const pMeta = getPocketMeta(target.pocket || target.source || 'cash');
+    target.wallet_type = inferAccountType(pMeta);
+    target.budget_pillar = CATEGORIES[target.category]?.pillar || target.budget_pillar || 'wants';
+
+    updateSyncIndicator(true);
+    try {
+        await runSerializedWrite(async () => {
+            await postToSheet({ action: 'delete', id });
+            await postToSheet({ action: 'add', ...target });
+        });
+        transactions.update(list => list.map(t => (String(t.id) === String(id) ? target : t)));
+        updateSyncIndicator(false);
+        showToast('Transaksi berhasil diperbarui di Google Spreadsheet.', 'success', '✏️');
+        return target;
+    } catch (err) {
+        updateSyncIndicator(false, err?.message || 'Gagal ubah');
+        showToast(`Gagal memperbarui transaksi di Google Spreadsheet: ${err?.message || 'Error'}`, 'error', '❌');
+        throw err;
     }
 }
 
 export async function deleteTransaction(id) {
-    transactions.update(list => {
-        const updated = list.filter(t => String(t.id) !== String(id));
-        saveToLocal(updated);
-        return updated;
-    });
-
-    showToast('Transaksi telah dihapus.', 'info', '🗑️');
-    enqueueOfflineAction('delete', { id });
+    updateSyncIndicator(true);
+    try {
+        await runSerializedWrite(() => postToSheet({ action: 'delete', id }));
+        transactions.update(list => list.filter(t => String(t.id) !== String(id)));
+        updateSyncIndicator(false);
+        showToast('Transaksi telah dihapus dari Google Spreadsheet.', 'info', '🗑️');
+    } catch (err) {
+        updateSyncIndicator(false, err?.message || 'Gagal hapus');
+        showToast(`Gagal menghapus transaksi di Google Spreadsheet: ${err?.message || 'Error'}`, 'error', '❌');
+        throw err;
+    }
 }
 
 export async function transferPockets(fromPocket, toPocket, amount, customDesc, adminFee = 0, txDate = null) {
@@ -1624,6 +1462,8 @@ export async function transferPockets(fromPocket, toPocket, amount, customDesc, 
         source: fromPocket,
         category: toPocket,
         pocket: toPocket,
+        wallet_type: inferAccountType(fromMeta),
+        budget_pillar: 'transfer',
         userId: active ? active.id : 'user_rebel',
         userName: active ? active.name : 'Rebel'
     };
@@ -1644,22 +1484,32 @@ export async function transferPockets(fromPocket, toPocket, amount, customDesc, 
             source: fromPocket,
             category: 'tagihan',
             subCategory: 'Biaya Admin',
+            wallet_type: inferAccountType(fromMeta),
+            budget_pillar: 'needs',
             userId: active ? active.id : 'user_rebel',
             userName: active ? active.name : 'Rebel'
         };
         batch.unshift(feeTrx);
     }
 
-    transactions.update(list => {
-        const updated = [...batch, ...list];
-        saveToLocal(updated);
-        return updated;
-    });
+    updateSyncIndicator(true);
+    try {
+        await runSerializedWrite(async () => {
+            await postToSheet({ action: 'add', ...newTrx });
+            if (feeTrx) {
+                await postToSheet({ action: 'add', ...feeTrx });
+            }
+        });
+        transactions.update(list => [...batch, ...list]);
+        updateSyncIndicator(false);
 
-    const feeSuffix = safeFee > 0 ? ` (+ Biaya Admin ${formatRp(safeFee)})` : '';
-    showToast(`Transfer <b>${displayAmt}</b> dari <b>${fromMeta.name}</b> ke <b>${toMeta.name}</b> berhasil${feeSuffix}!`, 'success', '⇄');
-    enqueueOfflineAction('add', newTrx);
-    if (feeTrx) enqueueOfflineAction('add', feeTrx);
+        const feeSuffix = safeFee > 0 ? ` (+ Biaya Admin ${formatRp(safeFee)})` : '';
+        showToast(`Transfer <b>${displayAmt}</b> dari <b>${fromMeta.name}</b> ke <b>${toMeta.name}</b> tersimpan di Spreadsheet${feeSuffix}!`, 'success', '⇄');
+    } catch (err) {
+        updateSyncIndicator(false, err?.message || 'Gagal transfer');
+        showToast(`Gagal menyimpan transfer ke Google Spreadsheet: ${err?.message || 'Error'}`, 'error', '❌');
+        throw err;
+    }
 }
 
 export async function reconcilePocketBalance(pocketId, actualBalance, note = '') {
@@ -1714,6 +1564,8 @@ export async function importTransactionsBatch(rows, targetPocket = 'cash') {
     const sigSet = new Set(
         existing.map(t => `${cleanDateStr(t.date)}|${String(t.desc || '').toLowerCase()}|${toSafeInt(t.amount)}|${t.type}`)
     );
+    const pMeta = getPocketMeta(targetPocket);
+    const walletType = inferAccountType(pMeta);
 
     const toInsert = [];
     for (const r of rows) {
@@ -1727,6 +1579,7 @@ export async function importTransactionsBatch(rows, targetPocket = 'cash') {
         if (sigSet.has(sig)) continue;
         sigSet.add(sig);
 
+        const catKey = r.category || (typeClean === 'income' ? 'gaji' : 'lainnya');
         toInsert.push({
             id: Math.floor(100000 + Math.random() * 900000).toString(),
             date: dateClean,
@@ -1736,7 +1589,9 @@ export async function importTransactionsBatch(rows, targetPocket = 'cash') {
             type: typeClean,
             pocket: targetPocket,
             source: targetPocket,
-            category: r.category || (typeClean === 'income' ? 'gaji' : 'lainnya'),
+            category: catKey,
+            wallet_type: walletType,
+            budget_pillar: CATEGORIES[catKey]?.pillar || (typeClean === 'income' ? 'income' : 'wants'),
             tags: ['import_csv'],
             userId: active ? active.id : 'user_rebel',
             userName: active ? active.name : 'Rebel'
@@ -1748,15 +1603,24 @@ export async function importTransactionsBatch(rows, targetPocket = 'cash') {
         return 0;
     }
 
-    transactions.update(list => {
-        const updated = [...toInsert, ...list];
-        saveToLocal(updated);
-        return updated;
-    });
-
-    toInsert.forEach(t => enqueueOfflineAction('add', t));
-    showToast(`${toInsert.length} transaksi dari CSV berhasil diimpor!`, 'success', '📥');
-    return toInsert.length;
+    updateSyncIndicator(true);
+    let insertedCount = 0;
+    try {
+        await runSerializedWrite(async () => {
+            for (const trx of toInsert) {
+                await postToSheet({ action: 'add', ...trx });
+                transactions.update(list => [trx, ...list]);
+                insertedCount++;
+            }
+        });
+        updateSyncIndicator(false);
+        showToast(`${insertedCount} transaksi CSV berhasil diimpor ke Google Spreadsheet!`, 'success', '📥');
+        return insertedCount;
+    } catch (err) {
+        updateSyncIndicator(false, err?.message || 'Gagal impor');
+        showToast(`Impor terhenti (${insertedCount}/${toInsert.length} tersimpan): ${err?.message || 'Error'}`, 'error', '❌');
+        throw err;
+    }
 }
 
 export function exportToCSV() {
@@ -1791,37 +1655,9 @@ export function exportToCSV() {
     showToast('File CSV berhasil diunduh.', 'success', '📥');
 }
 
-export function clearLocalCache() {
-    localStorage.removeItem('financialSnapshots');
-    saveToLocal(get(transactions));
-    showToast('Cache lokal berhasil dibersihkan.', 'success', '🧹');
-}
-
 export function exportDatabaseJSON() {
     try {
         const u = get(activeUser);
-        let recurringData = [];
-        try {
-            const rawRec = (typeof localStorage !== 'undefined' && localStorage.getItem('app_recurring_' + (u ? u.id : 'default'))) ||
-                           (typeof localStorage !== 'undefined' && localStorage.getItem('app_recurring_default'));
-            if (rawRec) {
-                const parsed = JSON.parse(rawRec);
-                const deletedIds = (typeof localStorage !== 'undefined' && localStorage.getItem('ark_deleted_recurring_ids'))
-                    ? JSON.parse(localStorage.getItem('ark_deleted_recurring_ids') || '[]')
-                    : [];
-                if (Array.isArray(parsed)) {
-                    recurringData = parsed.filter(item => item && item.id && !deletedIds.includes(String(item.id)));
-                }
-            }
-        } catch (e) {}
-
-        let debtsData = [];
-        try {
-            const rawDebts = (typeof localStorage !== 'undefined' && localStorage.getItem('app_debts_' + (u ? u.id : 'default'))) ||
-                             (typeof localStorage !== 'undefined' && localStorage.getItem('app_debts_default'));
-            if (rawDebts) debtsData = JSON.parse(rawDebts);
-        } catch (e) {}
-
         const data = {
             version: '1.3',
             exportedAt: new Date().toISOString(),
@@ -1830,8 +1666,7 @@ export function exportDatabaseJSON() {
             pockets: get(pocketsList) || [],
             financialGoals: get(financialGoals) || {},
             categoryBudgets: get(categoryBudgets) || DEFAULT_BUDGETS,
-            recurringTransactions: recurringData,
-            debts: debtsData,
+            recurringTransactions: get(cloudRecurringData) || [],
             goldPrice: get(goldPricePerGram) || 1250000
         };
 
@@ -1855,65 +1690,59 @@ export function exportDatabaseJSON() {
     }
 }
 
-export function importDatabaseJSON(jsonString) {
+export async function importDatabaseJSON(jsonString) {
     try {
         const data = JSON.parse(jsonString);
         if (!data || typeof data !== 'object') {
             throw new Error('Format JSON tidak valid.');
         }
 
-        if (Array.isArray(data.transactions)) {
-            transactions.set(data.transactions);
-            saveToLocal(data.transactions);
+        if (Array.isArray(data.pockets) && data.pockets.length > 0) {
+            await savePockets(data.pockets);
         }
 
-        if (Array.isArray(data.pockets)) {
-            pocketsList.set(data.pockets);
-            localStorage.setItem('app_pockets_list', JSON.stringify(data.pockets));
-        }
-
-        if (data.financialGoals && typeof data.financialGoals === 'object') {
-            financialGoals.set(data.financialGoals);
-            localStorage.setItem('financialGoals', JSON.stringify(data.financialGoals));
-        }
-
-        if (data.categoryBudgets && typeof data.categoryBudgets === 'object') {
-            const parsedBudgets = (data.categoryBudgets.base || data.categoryBudgets.monthly)
+        const nextBudgets = data.categoryBudgets && typeof data.categoryBudgets === 'object'
+            ? ((data.categoryBudgets.base || data.categoryBudgets.monthly)
                 ? data.categoryBudgets
-                : { base: data.categoryBudgets, monthly: {} };
-            saveCategoryBudgets(parsedBudgets);
-        }
+                : { base: data.categoryBudgets, monthly: {} })
+            : get(categoryBudgets);
+
+        const nextGoals = data.financialGoals && typeof data.financialGoals === 'object'
+            ? data.financialGoals
+            : get(financialGoals);
+
+        const nextGold = data.goldPrice && !isNaN(data.goldPrice)
+            ? Number(data.goldPrice)
+            : get(goldPricePerGram);
+
+        const bundle = buildBudgetConfigBundle({
+            categoryBudgets: nextBudgets,
+            financialGoals: nextGoals,
+            goldPricePerGram: nextGold
+        });
+        await saveCloudConfig(SYS_BUDGETS_ID, 'budgets', bundle);
+        categoryBudgets.set(nextBudgets);
+        financialGoals.set(nextGoals);
+        goldPricePerGram.set(nextGold);
 
         if (Array.isArray(data.recurringTransactions)) {
-            const u = get(activeUser);
-            const key = u ? `app_recurring_${u.id}` : 'app_recurring_default';
-            const deletedIds = (typeof localStorage !== 'undefined' && localStorage.getItem('ark_deleted_recurring_ids'))
-                ? JSON.parse(localStorage.getItem('ark_deleted_recurring_ids') || '[]')
-                : [];
-            const cleanRec = data.recurringTransactions.filter(item => item && item.id && !deletedIds.includes(String(item.id)));
-            localStorage.setItem(key, JSON.stringify(cleanRec));
-            localStorage.setItem('app_recurring_default', JSON.stringify(cleanRec));
-            localStorage.setItem('ark_recurring_initialized', 'true');
-            if (typeof window !== 'undefined') {
-                window.dispatchEvent(new CustomEvent('recurring-bills-updated'));
+            await saveCloudConfig(SYS_RECURRING_ID, 'recurring', data.recurringTransactions);
+            cloudRecurringData.set(data.recurringTransactions);
+        }
+
+        if (Array.isArray(data.transactions) && data.transactions.length > 0) {
+            const existingIds = new Set((get(transactions) || []).map(t => String(t.id)));
+            for (const trx of data.transactions) {
+                if (!trx || existingIds.has(String(trx.id))) continue;
+                await runSerializedWrite(() => postToSheet({ action: 'add', ...trx }));
             }
-        }
-
-        if (Array.isArray(data.debts)) {
-            const u = get(activeUser);
-            const key = u ? `app_debts_${u.id}` : 'app_debts_default';
-            localStorage.setItem(key, JSON.stringify(data.debts));
-            localStorage.setItem('app_debts_default', JSON.stringify(data.debts));
-        }
-
-        if (data.goldPrice && !isNaN(data.goldPrice)) {
-            saveGoldPrice(Number(data.goldPrice));
+            await syncTransactionsFromSheet(false);
         }
 
         try {
             confetti({ particleCount: 90, spread: 80, origin: { y: 0.6 } });
         } catch (e) {}
-        showToast('Data backup JSON berhasil diimpor & dipulihkan!', 'success', '🎉');
+        showToast('Data backup JSON berhasil diimpor ke Google Spreadsheet!', 'success', '🎉');
         return true;
     } catch (err) {
         console.error('Import JSON error:', err);
@@ -1922,41 +1751,26 @@ export function importDatabaseJSON(jsonString) {
     }
 }
 
-// User-change & online listeners
+// User-change & online listeners (purely cloud-synced)
 if (typeof window !== 'undefined') {
     window.addEventListener('active-user-changed', () => {
-        transactions.set(loadFromLocal());
-        categoryBudgets.set(loadCategoryBudgetsFromLocal());
-        paydayDate.set(loadPaydayDate());
-        budgetPlan.set(loadBudgetPlan());
         updateSyncIndicator();
         syncTransactionsFromSheet();
     });
 
     window.addEventListener('app-logged-in', () => {
-        transactions.set(loadFromLocal());
-        categoryBudgets.set(loadCategoryBudgetsFromLocal());
-        paydayDate.set(loadPaydayDate());
-        budgetPlan.set(loadBudgetPlan());
         fetchLiveGoldPrice();
         syncTransactionsFromSheet();
     });
 
     window.addEventListener('online', () => {
         updateSyncIndicator();
-        showToast('🌐 Terhubung ke internet! Mengunggah transaksi otomatis...', 'info', '🔄');
-        processOfflineQueue();
+        showToast('🌐 Terhubung kembali ke internet! Menyinkronkan Google Spreadsheet...', 'info', '🔄');
+        syncTransactionsFromSheet();
     });
 
     window.addEventListener('offline', () => {
         updateSyncIndicator();
-        showToast('📡 Anda dalam Mode Offline. Input transaksi tetap aman.', 'warning', '⚠️');
+        showToast('📡 Koneksi internet terputus. Google Spreadsheet membutuhkan koneksi internet.', 'warning', '⚠️');
     });
-
-    setInterval(() => {
-        if (navigator.onLine) {
-            const q = getOfflineQueue();
-            if (q.length > 0) processOfflineQueue();
-        }
-    }, 15000);
 }

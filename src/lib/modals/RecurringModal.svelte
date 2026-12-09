@@ -13,6 +13,7 @@
 
     let activeTab = 'all'; // 'all' | 'urgent' | 'monthly' | 'weekly'
     let isAddingNew = false;
+    let isSavingRecurring = false;
 
     // Form inputs for new recurring rule
     let formTitle = '';
@@ -46,8 +47,9 @@
         formAmountStr = raw ? new Intl.NumberFormat('id-ID').format(raw) : '';
     }
 
-    function handleCreateRecurring(e) {
+    async function handleCreateRecurring(e) {
         if (e) e.preventDefault();
+        if (isSavingRecurring) return;
         const t = formTitle.trim();
         if (!t) {
             showToast('Nama tagihan tidak boleh kosong!', 'warning', '⚠️');
@@ -60,25 +62,32 @@
             return;
         }
 
-        addRecurringRule({
-            title: t,
-            amount: amt,
-            category: formCategory,
-            sourcePocketId: formPocket,
-            frequency: formFrequency,
-            dueDay: formDueDay,
-            autoPost: formAutoPost,
-            notes: formNotes,
-            userProfile: $activeUser ? $activeUser.id : 'user_rebel'
-        });
+        isSavingRecurring = true;
+        try {
+            await addRecurringRule({
+                title: t,
+                amount: amt,
+                category: formCategory,
+                sourcePocketId: formPocket,
+                frequency: formFrequency,
+                dueDay: formDueDay,
+                autoPost: formAutoPost,
+                notes: formNotes,
+                userProfile: $activeUser ? $activeUser.id : 'user_rebel'
+            });
 
-        // Reset form
-        formTitle = '';
-        formAmountStr = '';
-        formNotes = '';
-        formDueDay = 1;
-        formAutoPost = false;
-        isAddingNew = false;
+            // Reset form
+            formTitle = '';
+            formAmountStr = '';
+            formNotes = '';
+            formDueDay = 1;
+            formAutoPost = false;
+            isAddingNew = false;
+        } catch (err) {
+            // Error toast handled in store
+        } finally {
+            isSavingRecurring = false;
+        }
     }
 
     function handlePayNow(bill) {
@@ -98,13 +107,13 @@
         await executeRecurringTransaction(bill);
     }
 
-    function toggleAutoPost(bill) {
-        updateRecurringRule(bill.id, { autoPost: !bill.autoPost });
+    async function toggleAutoPost(bill) {
+        await updateRecurringRule(bill.id, { autoPost: !bill.autoPost }).catch(() => {});
     }
 
-    function handleDelete(bill) {
+    async function handleDelete(bill) {
         if (!bill || !bill.id) return;
-        deleteRecurringRule(bill.id);
+        await deleteRecurringRule(bill.id).catch(() => {});
     }
 
     function handleBackdropClick(e) {
@@ -351,8 +360,8 @@
                         <button type="button" class="btn-secondary" on:click={() => isAddingNew = false}>
                             Batal
                         </button>
-                        <button type="submit" class="btn-primary">
-                            💾 Simpan Jadwal Tagihan
+                        <button type="submit" class="btn-primary" disabled={isSavingRecurring}>
+                            {isSavingRecurring ? '⏳ Menyimpan...' : '💾 Simpan Jadwal Tagihan'}
                         </button>
                     </div>
                 </form>
